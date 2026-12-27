@@ -67,8 +67,13 @@
   }
 
   function renderLabSwitch() {
+    const labels = {
+      mde: "MDE / KQL Lab",
+      falcon: "CrowdStrike Falcon Lab",
+      web: "Web Compromise (Hard)",
+    };
     els.labSwitch.innerHTML = labsConfig.labs
-      .map((l) => `<button class="lab-pill ${activeLab && activeLab.id === l.id ? "active" : ""}" data-lab="${l.id}">${esc(l.id === "mde" ? "MDE / KQL Lab" : "CrowdStrike Falcon Lab")}</button>`)
+      .map((l) => `<button class="lab-pill ${activeLab && activeLab.id === l.id ? "active" : ""}" data-lab="${l.id}">${esc(labels[l.id] || l.platform)}</button>`)
       .join("");
     els.labSwitch.querySelectorAll(".lab-pill").forEach((btn) => {
       btn.addEventListener("click", () => selectLab(btn.dataset.lab));
@@ -110,7 +115,8 @@
   }
 
   function renderSchema() {
-    const keyField = activeLab.id === "mde" ? "Table" : "event_simpleName";
+    const isFalcon = activeLab.engine === "falcon" || activeLab.id === "falcon";
+    const keyField = isFalcon ? "event_simpleName" : "Table";
     const buckets = new Map();
     for (const ev of activeLogs) {
       const k = ev[keyField] || "Other";
@@ -127,7 +133,7 @@
           .sort()
           .map((f) => `<span class="fchip" data-insert="${esc(f)}">${esc(f)}</span>`)
           .join("");
-        const insertVal = activeLab.id === "mde" ? name : `event_simpleName=${name}`;
+        const insertVal = isFalcon ? `event_simpleName=${name}` : name;
         return `<div class="schema-card">
           <div class="schema-head" data-load="${esc(insertVal)}"><span>${esc(name)}</span><span class="pill slate">${info.count}</span></div>
           <div class="field-chips">${chips}</div>
@@ -137,7 +143,7 @@
 
     els.schemaList.querySelectorAll(".schema-head").forEach((el) => {
       el.addEventListener("click", () => {
-        els.queryInput.value = el.dataset.load + (activeLab.id === "mde" ? "\n| take 25" : "\n| head 25");
+        els.queryInput.value = el.dataset.load + (isFalcon ? "\n| head 25" : "\n| take 25");
         executeQuery();
       });
     });
@@ -269,9 +275,10 @@
     els.errorBanner.classList.add("hidden");
     try {
       const q = els.queryInput.value;
-      const res = activeLab.id === "mde"
-        ? window.KqlEngine.runKql(q, activeLogs)
-        : window.FalconEngine.runFalcon(q, activeLogs);
+      const isFalcon = activeLab.engine === "falcon" || activeLab.id === "falcon";
+      const res = isFalcon
+        ? window.FalconEngine.runFalcon(q, activeLogs)
+        : window.KqlEngine.runKql(q, activeLogs);
       lastResult = res;
       sortState = { col: null, dir: 1 };
       els.resTime.textContent = `${res.elapsedMs} ms`;

@@ -6,13 +6,14 @@ Live hands-on **browser-based Threat Hunting & SOC Investigation Labs** by **Med
 
 ## What's Inside
 
-- **4,311 realistic raw events** across two complete, sanitized multi-stage attack stories (RFC 5737 IPs & `.example.invalid` domains) buried inside heavy enterprise background noise.
+- **6,931 full-schema raw events** across three complete, sanitized multi-stage attack stories (RFC 5737 IPs & `.example.invalid` domains) with authentic MDE/Entra/Falcon/Web/Firewall fields buried inside heavy enterprise noise.
 - **Working in-browser Query Engines:**
-  - **Lab 1 — Microsoft Defender for Endpoint (KQL)** (*Operation Silent Click*, `2,202` events): `DeviceProcessEvents`, `DeviceNetworkEvents`, `DeviceFileEvents`, `DeviceRegistryEvents`, `DeviceEvents`, `SigninLogs`, `AuditLogs`, `CloudAppEvents`.
-  - **Lab 2 — CrowdStrike Falcon Event Search** (*Operation Iron Vault*, `2,109` events): `ProcessRollup2`, `NetworkConnectIP4`, `DnsRequest`, `FileWritten`, `ScheduledTaskRegistered`, `RegGenericValueUpdate`, `LsassHandleOpen`, `UserLogonFailed`, `UserLogon`.
-- **20 Guided Challenges** (10 per lab) with bilingual **EN / AR** questions, hints, live answer checking, saved progress (`localStorage`), solution queries, benign traveler/IT decoys, and full walkthrough explanations.
-- **Interactive SOC Console:** Live schema explorer (click any table/field to insert), sortable results, inline result filter, CSV export, and a **Raw JSON Event Inspector Drawer**.
-- **Automated CI:** GitHub Actions runs `node scripts/test_engines.js` to verify **every single one of the 20 solution queries** returns the expected rows!
+  - **Lab 1 — Microsoft Defender for Endpoint (KQL)** (*Operation Silent Click*, `2,202` events, **Intermediate**, 10 challenges)
+  - **Lab 2 — CrowdStrike Falcon Event Search** (*Operation Iron Vault*, `2,109` events, **Intermediate**, 10 challenges)
+  - **Lab 3 — Web Server Compromise (KQL + Web + Firewall + EDR + Auth)** (*Operation Glass Shell*, `2,620` events, **Hard**, 12 challenges)
+- **32 Guided Challenges** with bilingual **EN / AR** questions, hints, live answer checking, saved progress (`localStorage`), solution queries, red-herring decoys, and full walkthrough explanations.
+- **Interactive SOC Console:** Live schema explorer (click any table/field to insert), sortable results, inline result filter, CSV export, and a **Raw JSON Event Inspector Drawer** showing full 20+ field authentic event envelopes.
+- **Automated CI:** GitHub Actions runs `node scripts/test_engines.js` to verify **every single one of the 32 solution queries** returns the expected rows!
 
 ## Local Preview
 
@@ -24,3 +25,4 @@ python -m http.server 8080
 ## Guides (Arabic)
 - [`GUIDE_MDE_AR.md`](GUIDE_MDE_AR.md) — Full walkthrough of Lab 1 (*Operation Silent Click*)
 - [`GUIDE_FALCON_AR.md`](GUIDE_FALCON_AR.md) — Full walkthrough of Lab 2 (*Operation Iron Vault*)
+- [`GUIDE_WEB_HARD_AR.md`](GUIDE_WEB_HARD_AR.md) — Full walkthrough of Lab 3 (*Operation Glass Shell — Hard*)

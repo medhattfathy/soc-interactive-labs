@@ -17,9 +17,10 @@ for (const lab of labsDoc.labs) {
 
   for (const ch of lab.challenges) {
     try {
-      const res = lab.id === "mde"
-        ? runKql(ch.solutionQuery, logs)
-        : runFalcon(ch.solutionQuery, logs);
+      const isFalcon = lab.engine === "falcon" || lab.id === "falcon";
+      const res = isFalcon
+        ? runFalcon(ch.solutionQuery, logs)
+        : runKql(ch.solutionQuery, logs);
 
       if (!res.rows || res.rows.length === 0) {
         throw new Error("Returned 0 rows!");

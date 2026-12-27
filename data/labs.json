@@ -346,6 +346,205 @@
           "explain_ar": "الدومين `vault-cdn.example.invalid` اتحل الساعة 11:12:08Z قبل نزول `svc_check.exe` فوراً."
         }
       ]
+    },
+    {
+      "id": "web",
+      "engine": "kql",
+      "platform": "Web + EDR + Firewall (KQL)",
+      "codename": "Operation Glass Shell",
+      "difficulty": "Hard",
+      "dataFile": "data/web_logs.json",
+      "defaultQuery": "WebServerLogs\n| where StatusCode == 201 or UriPath contains \"uploads\"\n| project Timestamp, ClientIP, Method, UriPath, UriQuery, StatusCode, ContentType, UserAgent\n| order by Timestamp asc",
+      "briefing_en": "HARD MULTI-LAYER INVESTIGATION: Over 2,600 raw events span IIS Web Server logs, FortiGate-style Firewall flows, MDE Endpoint telemetry, and Auth logs around public e-commerce server SRV-ECOM-WEB01. Filter out the noisy Nikto scanner decoy and internal uptime monitor to trace a complete webshell upload, web.config secret access, SQL dump, 418 MB exfiltration, Defender tampering, malicious service persistence, and log clearing.",
+      "briefing_ar": "تحقيق صعب ومتعدد الطبقات: أكتر من 2,600 لوج خام عبر IIS Web Server و Firewall و EDR و Auth Logs حوالين سيرفر التجارة الإلكترونية SRV-ECOM-WEB01. لازم تفرّق بين سكنر Nikto المزعج (Decoy) ومراقب الـ Healthcheck الطبيعي، وتكشف رفع الـ Webshell وسحب قاعدة البيانات وتسريب 418 ميجا وتعطيل Defender والـ Service الخبيثة ومسح اللوجات.",
+      "environment": [
+        { "host": "SRV-ECOM-WEB01", "ip": "10.30.10.15", "role": "Public IIS E-Commerce Web Server" },
+        { "host": "SRV-ECOM-DB01", "ip": "10.30.10.50", "role": "Internal SQL Server (Port 1433)" },
+        { "host": "FW-DMZ-01", "ip": "10.30.1.1", "role": "DMZ Firewall (FortiGate)" },
+        { "host": "MONITOR", "ip": "10.30.1.99", "role": "Approved Internal Uptime Monitor" }
+      ],
+      "tables": [
+        "WebServerLogs",
+        "FirewallLogs",
+        "DeviceProcessEvents",
+        "DeviceFileEvents",
+        "AuthLogs"
+      ],
+      "quickQueries": [
+        { "label": "Top Client IPs", "query": "WebServerLogs\n| summarize Requests = count(), Statuses = make_set(StatusCode) by ClientIP, UserAgent\n| order by Requests desc\n| take 15" },
+        { "label": "Non-Image Uploads", "query": "DeviceFileEvents\n| where FolderPath contains \"uploads\" and FileName !endswith \".jpg\"\n| project Timestamp, DeviceName, FileName, ContentType, SHA256" },
+        { "label": "Biggest Firewall Flows", "query": "FirewallLogs\n| order by SentBytes desc\n| project Timestamp, SourceIP, DestinationIP, DestinationPort, DestinationHost, SentBytes, ReceivedBytes\n| take 10" }
+      ],
+      "challenges": [
+        {
+          "id": "web-1",
+          "tactic": "initial-access",
+          "title": "Separate the real attacker from the Nikto decoy",
+          "question_en": "Which `ClientIP` (NOT the noisy `Nikto` scanner `198.51.100.144`) uploaded a file returning HTTP `201` on `/api/v1/upload`?",
+          "question_ar": "إيه الـ `ClientIP` الحقيقي (مش سكنر Nikto `198.51.100.144`) اللي رفع ملف وأخد HTTP `201` على `/api/v1/upload`؟",
+          "hint_en": "Query `WebServerLogs` where `Method == \"POST\"` and `StatusCode == 201`.",
+          "hint_ar": "ابحث في `WebServerLogs` حيث `Method == \"POST\"` و `StatusCode == 201`.",
+          "answers": ["203.0.113.210"],
+          "placeholder": "e.g. 203.0.113.x",
+          "solutionQuery": "WebServerLogs\n| where Method == \"POST\" and StatusCode == 201\n| project Timestamp, ClientIP, UriPath, UriQuery, ContentType, UserAgent",
+          "explain_en": "While `198.51.100.144` generated 110 noisy 403/404 alerts, the real attacker `203.0.113.210` quietly uploaded an ASPX file using a spoofed `image/jpeg` Content-Type.",
+          "explain_ar": "بينما `198.51.100.144` عمل 110 طلب فاشل (Decoy)، المهاجم الحقيقي `203.0.113.210` رفع ملف ASPX بهدوء بـ `image/jpeg`."
+        },
+        {
+          "id": "web-2",
+          "tactic": "initial-access",
+          "title": "Identify the uploaded webshell filename",
+          "question_en": "What non-`.jpg` file was created by `w3wp.exe` inside `C:\\inetpub\\wwwroot\\uploads`?",
+          "question_ar": "إيه اسم الملف (اللي مش `.jpg`) اللي عملته `w3wp.exe` جوه `C:\\inetpub\\wwwroot\\uploads`؟",
+          "hint_en": "Query `DeviceFileEvents` where `FolderPath contains \"uploads\"` and `FileName !endswith \".jpg\"` — or check `FileName contains \".aspx\"`.",
+          "hint_ar": "ابحث في `DeviceFileEvents` عن ملف `.aspx` جوه `uploads`.",
+          "answers": ["diag_cache.aspx"],
+          "placeholder": "e.g. shell.aspx",
+          "solutionQuery": "DeviceFileEvents\n| where FolderPath contains \"uploads\" and FileName contains \".aspx\"\n| project Timestamp, FileName, FolderPath, ContentType, FileSize, SHA256",
+          "explain_en": "`diag_cache.aspx` bypassed upload validation via spoofed `ContentType: image/jpeg`.",
+          "explain_ar": "`diag_cache.aspx` عدّى من فلتر الرفع بسبب تزوير `ContentType: image/jpeg`."
+        },
+        {
+          "id": "web-3",
+          "tactic": "execution",
+          "title": "Identify the sensitive config file read via webshell",
+          "question_en": "Which IIS configuration file was read by `cmd.exe` spawned from `w3wp.exe` at `14:04:12Z`?",
+          "question_ar": "إيه اسم ملف إعدادات IIS الحساس اللي قرته `cmd.exe` بعد ما شغّلتها `w3wp.exe`؟",
+          "hint_en": "Filter `DeviceProcessEvents` where `InitiatingProcessFileName =~ \"w3wp.exe\"` and `FileName =~ \"cmd.exe\"`.",
+          "hint_ar": "فلتر `DeviceProcessEvents` على `w3wp.exe` كـ parent و `cmd.exe` كـ child.",
+          "answers": ["web.config"],
+          "placeholder": "e.g. app.config",
+          "solutionQuery": "DeviceProcessEvents\n| where InitiatingProcessFileName =~ \"w3wp.exe\" and FileName =~ \"cmd.exe\"\n| project Timestamp, DeviceName, AccountName, ProcessCommandLine",
+          "explain_en": "Reading `web.config` exposed database credentials for `svc_ecom_db` enabling the attacker to query `SRV-ECOM-DB01`.",
+          "explain_ar": "قراءة `web.config` كشفت بيانات اتصال قاعدة البيانات للحساب `svc_ecom_db`."
+        },
+        {
+          "id": "web-4",
+          "tactic": "execution",
+          "title": "Find the secondary binary dropped in ProgramData",
+          "question_en": "What executable did `powershell.exe` drop inside `C:\\ProgramData\\Cache`?",
+          "question_ar": "إيه اسم الملف التنفيذي اللي نزّلته `powershell.exe` جوه `C:\\ProgramData\\Cache`؟",
+          "hint_en": "Query `DeviceFileEvents` where `FolderPath contains \"ProgramData\"`.",
+          "hint_ar": "ابحث في `DeviceFileEvents` حيث `FolderPath contains \"ProgramData\"`.",
+          "answers": ["app_health.exe"],
+          "placeholder": "e.g. bin.exe",
+          "solutionQuery": "DeviceFileEvents\n| where FolderPath contains \"ProgramData\"\n| project Timestamp, FileName, FolderPath, FileSize, SHA256",
+          "explain_en": "`app_health.exe` (`264,192` bytes) acted as the persistent staging and service payload.",
+          "explain_ar": "`app_health.exe` هو الـ payload التاني اللي اتعمله Service عشان يفضل شغال."
+        },
+        {
+          "id": "web-5",
+          "tactic": "defense-evasion",
+          "title": "Detect the Windows Defender exclusion tampering",
+          "question_en": "Which folder path was excluded from Defender scanning via `Add-MpPreference`?",
+          "question_ar": "إيه مسار الفولدر اللي اتعمله استثناء من فحص Defender عبر `Add-MpPreference`؟",
+          "hint_en": "Filter `DeviceProcessEvents` where `ProcessCommandLine has \"Add-MpPreference\"`.",
+          "hint_ar": "فلتر `DeviceProcessEvents` حيث `ProcessCommandLine has \"Add-MpPreference\"`.",
+          "answers": ["c:\\programdata\\cache"],
+          "placeholder": "e.g. C:\\Path\\To\\Dir",
+          "solutionQuery": "DeviceProcessEvents\n| where ProcessCommandLine has \"Add-MpPreference\"\n| project Timestamp, DeviceName, AccountName, ProcessCommandLine",
+          "explain_en": "Adding `C:\\ProgramData\\Cache` to Defender exclusions hid both `app_health.exe` and `orders_dump.7z` from real-time scanning.",
+          "explain_ar": "استثناء `C:\\ProgramData\\Cache` خفى `app_health.exe` و `orders_dump.7z` عن Defender."
+        },
+        {
+          "id": "web-6",
+          "tactic": "persistence",
+          "title": "Identify the malicious Windows Service name",
+          "question_en": "What Windows Service name was created via `sc.exe create` pointing to `app_health.exe`?",
+          "question_ar": "إيه اسم الـ Windows Service اللي اتعملت بـ `sc.exe create` وبتشاور على `app_health.exe`؟",
+          "hint_en": "Query `DeviceProcessEvents` where `FileName =~ \"sc.exe\"`.",
+          "hint_ar": "ابحث في `DeviceProcessEvents` حيث `FileName =~ \"sc.exe\"`.",
+          "answers": ["ecomtelemetrysvc"],
+          "placeholder": "e.g. ServiceName",
+          "solutionQuery": "DeviceProcessEvents\n| where FileName =~ \"sc.exe\"\n| project Timestamp, DeviceName, AccountName, ProcessCommandLine",
+          "explain_en": "`EcomTelemetrySvc` was configured with `start= auto` for reboot-surviving persistence.",
+          "explain_ar": "الخدمة `EcomTelemetrySvc` اتضبطت على `start= auto` عشان تشتغل تلقائي مع كل ريستارت."
+        },
+        {
+          "id": "web-7",
+          "tactic": "lateral-movement",
+          "title": "Confirm the compromised database service account",
+          "question_en": "Which account authenticated over `NTLM` from `10.30.10.15` to `SRV-ECOM-DB01` in `AuthLogs`?",
+          "question_ar": "أنهي حساب سجل دخول بـ `NTLM` من `10.30.10.15` على `SRV-ECOM-DB01` في `AuthLogs`؟",
+          "hint_en": "Filter `AuthLogs` where `DeviceName == \"SRV-ECOM-DB01\"` and `AuthPackage == \"NTLM\"`.",
+          "hint_ar": "فلتر `AuthLogs` حيث `DeviceName == \"SRV-ECOM-DB01\"` و `AuthPackage == \"NTLM\"`.",
+          "answers": ["svc_ecom_db"],
+          "placeholder": "e.g. svc_name",
+          "solutionQuery": "AuthLogs\n| where DeviceName == \"SRV-ECOM-DB01\" and AuthPackage == \"NTLM\"\n| project Timestamp, DeviceName, AccountName, SourceIP, Result, AuthPackage",
+          "explain_en": "The attacker pivoted using `svc_ecom_db` credentials recovered from `web.config`.",
+          "explain_ar": "المهاجم استخدم حساب `svc_ecom_db` اللي سرقه من `web.config`."
+        },
+        {
+          "id": "web-8",
+          "tactic": "collection",
+          "title": "Measure the massive SQL database pull",
+          "question_en": "How many exact `ReceivedBytes` did `SRV-ECOM-WEB01` pull from `10.30.10.50:1433` in the anomalous `FirewallLogs` session?",
+          "question_ar": "كام `ReceivedBytes` بالظبط سحبهم `SRV-ECOM-WEB01` من `10.30.10.50:1433` في `FirewallLogs`؟",
+          "hint_en": "Query `FirewallLogs` where `DestinationPort == 1433` and `order by ReceivedBytes desc | take 5`.",
+          "hint_ar": "ابحث في `FirewallLogs` حيث `DestinationPort == 1433` ورتب بـ `ReceivedBytes desc`.",
+          "answers": ["612400000"],
+          "placeholder": "exact integer",
+          "solutionQuery": "FirewallLogs\n| where DestinationPort == 1433\n| order by ReceivedBytes desc\n| take 5\n| project Timestamp, SourceIP, DestinationIP, DestinationPort, ReceivedBytes, SentBytes",
+          "explain_en": "`612,400,000` bytes (~584 MB) were extracted from `SRV-ECOM-DB01` in a single flow — orders of magnitude above normal queries.",
+          "explain_ar": "حوالي 584 ميجا اتسحبت من قاعدة البيانات في اتصال واحد — فرق شاسع عن الطبيعي."
+        },
+        {
+          "id": "web-9",
+          "tactic": "collection",
+          "title": "Identify the staged archive filename",
+          "question_en": "What archive filename did `7z.exe` create inside `C:\\ProgramData\\Cache`?",
+          "question_ar": "إيه اسم الأرشيف اللي عملته `7z.exe` جوه `C:\\ProgramData\\Cache`؟",
+          "hint_en": "Query `DeviceProcessEvents` where `FileName =~ \"7z.exe\"`.",
+          "hint_ar": "ابحث في `DeviceProcessEvents` حيث `FileName =~ \"7z.exe\"`.",
+          "answers": ["orders_dump.7z"],
+          "placeholder": "e.g. dump.7z",
+          "solutionQuery": "DeviceProcessEvents\n| where FileName =~ \"7z.exe\"\n| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName, ProcessCommandLine",
+          "explain_en": "`orders_dump.7z` compressed the exported database CSV prior to exfiltration.",
+          "explain_ar": "ملف `orders_dump.7z` اتضغط عشان يتسرّب بره الشركة."
+        },
+        {
+          "id": "web-10",
+          "tactic": "exfiltration",
+          "title": "Find the exfiltration IP and non-standard port",
+          "question_en": "Which external `DestinationIP` received `438304768` `SentBytes` (~418 MB) from `SRV-ECOM-WEB01`?",
+          "question_ar": "إيه الـ External `DestinationIP` اللي استقبل `438304768` بايت (~418 ميجا) من `SRV-ECOM-WEB01`؟",
+          "hint_en": "Order `FirewallLogs` by `SentBytes desc | take 5`.",
+          "hint_ar": "رتب `FirewallLogs` بـ `SentBytes desc | take 5`.",
+          "answers": ["203.0.113.215"],
+          "placeholder": "e.g. 203.0.113.x",
+          "solutionQuery": "FirewallLogs\n| order by SentBytes desc\n| take 5\n| project Timestamp, SourceIP, DestinationIP, DestinationPort, DestinationHost, SentBytes",
+          "explain_en": "`203.0.113.215:8443` (`backup-cdn.example.invalid`) received the full 418 MB archive upload.",
+          "explain_ar": "`203.0.113.215:8443` (`backup-cdn.example.invalid`) استقبل الأرشيف كامل (418 ميجا)."
+        },
+        {
+          "id": "web-11",
+          "tactic": "defense-evasion",
+          "title": "Identify which Windows event log was cleared",
+          "question_en": "Which event log channel name did `wevtutil.exe cl` clear on `SRV-ECOM-WEB01`?",
+          "question_ar": "إيه اسم الـ Event Log اللي مسحته `wevtutil.exe cl` على `SRV-ECOM-WEB01`؟",
+          "hint_en": "Query `DeviceProcessEvents` where `FileName =~ \"wevtutil.exe\"`.",
+          "hint_ar": "ابحث في `DeviceProcessEvents` حيث `FileName =~ \"wevtutil.exe\"`.",
+          "answers": ["application"],
+          "placeholder": "e.g. System",
+          "solutionQuery": "DeviceProcessEvents\n| where FileName =~ \"wevtutil.exe\"\n| project Timestamp, DeviceName, AccountName, ProcessCommandLine",
+          "explain_en": "The attacker cleared the `Application` log at 14:15:22Z to scrub IIS / ASP.NET error traces.",
+          "explain_ar": "المهاجم مسح `Application` log عشان يخفي أخطاء IIS و ASP.NET."
+        },
+        {
+          "id": "web-12",
+          "tactic": "execution",
+          "title": "Extract the SHA-256 prefix of the dropped binary",
+          "question_en": "What are the first 12 characters of `SHA256` for `app_health.exe` in `DeviceFileEvents`?",
+          "question_ar": "إيه أول 12 حرف من `SHA256` لملف `app_health.exe` في `DeviceFileEvents`؟",
+          "hint_en": "Filter `DeviceFileEvents` where `FileName == \"app_health.exe\"`.",
+          "hint_ar": "فلتر `DeviceFileEvents` حيث `FileName == \"app_health.exe\"`.",
+          "answers": ["8cabc5011cd0", "8cabc5011cd0fc21db6106b32dfc41fb9f32f90e85fe0c3dd97dc41a51f174d5"],
+          "placeholder": "12-char hash prefix",
+          "solutionQuery": "DeviceFileEvents\n| where FileName == \"app_health.exe\"\n| project Timestamp, DeviceName, FileName, FolderPath, SHA256",
+          "explain_en": "The hash prefix `8cabc5011cd0` completes your IOC block list alongside `203.0.113.210`, `203.0.113.215`, and `backup-cdn.example.invalid`.",
+          "explain_ar": "الهاش `8cabc5011cd0` بيكمّل قائمة الـ IOCs مع الـ IPs والدومين عشان يتعملهم Block و Fleet Hunt."
+        }
+      ]
     }
   ]
 }
