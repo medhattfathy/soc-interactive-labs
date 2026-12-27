@@ -20,6 +20,7 @@
         "DeviceNetworkEvents",
         "DeviceFileEvents",
         "DeviceRegistryEvents",
+        "DeviceEvents",
         "SigninLogs",
         "AuditLogs",
         "CloudAppEvents"
@@ -141,6 +142,34 @@
           "solutionQuery": "AuditLogs\n| where OperationName == \"Consent to application\"\n| project Timestamp, Actor, ActorIP, TargetResource, Details",
           "explain_en": "`DocsSyncPro-External` obtained `Mail.Read`, `Files.ReadWrite.All`, and `offline_access` — meaning resetting `sara.hassan`'s password alone would NOT stop the attacker!",
           "explain_ar": "تطبيق `DocsSyncPro-External` أخد صلاحيات Mail و Files و offline_access — يعني تغيير الباسورد لوحده مش هيوقف المهاجم!"
+        },
+        {
+          "id": "mde-9",
+          "tactic": "initial-access",
+          "title": "Distinguish benign travel from compromise",
+          "question_en": "Which user OTHER than `sara.hassan` signed in from outside `EG` (`Country == \"AE\"`) using a managed Windows Edge browser?",
+          "question_ar": "مين اليوزر التاني (غير `sara.hassan`) اللي سجل دخول من بره مصر (`AE`) من متصفح Windows Edge طبيعي؟",
+          "hint_en": "Query `SigninLogs` where `Country != \"EG\"` and check `UserPrincipalName` and `UserAgent`.",
+          "hint_ar": "ابحث في `SigninLogs` حيث `Country != \"EG\"` وقارن الـ `UserAgent` و `UserPrincipalName`.",
+          "answers": ["omar.adel", "omar.adel@corp.example.invalid"],
+          "placeholder": "e.g. user.name",
+          "solutionQuery": "SigninLogs\n| where Country == \"AE\"\n| project Timestamp, UserPrincipalName, IPAddress, Country, UserAgent",
+          "explain_en": "`omar.adel` signed in from `AE` on the same managed Windows Edge User-Agent seen in Egypt — a classic benign traveler decoy! Always compare User-Agent and device context before escalating.",
+          "explain_ar": "`omar.adel` سجل دخول من `AE` بنفس الـ User-Agent بتاع Windows Edge — مثال عملي على مسافر طبيعي مش هجوم!"
+        },
+        {
+          "id": "mde-10",
+          "tactic": "persistence",
+          "title": "Extract the external inbox forwarding address",
+          "question_en": "What external email address is listed after `ForwardTo:` in `sara.hassan`'s `New-InboxRule` event inside `CloudAppEvents`?",
+          "question_ar": "إيه الإيميل الخارجي الموجود بعد `ForwardTo:` في حدث `New-InboxRule` جوه `CloudAppEvents`؟",
+          "hint_en": "Filter `CloudAppEvents` where `ActionType == \"New-InboxRule\"`.",
+          "hint_ar": "فلتر `CloudAppEvents` حيث `ActionType == \"New-InboxRule\"`.",
+          "answers": ["billing-audit@ext-mail.example.invalid"],
+          "placeholder": "email@domain",
+          "solutionQuery": "CloudAppEvents\n| where ActionType == \"New-InboxRule\"\n| project Timestamp, AccountId, IPAddress, CountryCode, Target",
+          "explain_en": "Rule `ArchiveInvoices` forwards sensitive invoices to `billing-audit@ext-mail.example.invalid` and hides messages under `RSS Subscriptions`.",
+          "explain_ar": "قاعدة `ArchiveInvoices` بتحوّل الفواتير لإيميل خارجي `billing-audit@ext-mail.example.invalid` وتخبي الرسايل في `RSS Subscriptions`."
         }
       ]
     },
@@ -165,6 +194,7 @@
         "DnsRequest",
         "FileWritten",
         "ScheduledTaskRegistered",
+        "RegGenericValueUpdate",
         "LsassHandleOpen",
         "UserLogonFailed",
         "UserLogon"
@@ -286,6 +316,34 @@
           "solutionQuery": "event_simpleName=FileWritten\n| where match(TargetFileName, \"(?i)svc_check\")\n| table _time, ComputerName, ContextBaseFileName, TargetFileName, SHA256HashData",
           "explain_en": "The hash prefix is `98799f05e93f` — ready to block via IOC prevention and hunt fleet-wide across all endpoints.",
           "explain_ar": "أول 12 حرف من الهاش `98799f05e93f` — جاهز تعمله Block وتعمل بيه Hunt على كل الأجهزة."
+        },
+        {
+          "id": "cs-9",
+          "tactic": "persistence",
+          "title": "Spot the registry Run key persistence on SRV-APP-04",
+          "question_en": "What suspicious `RegValueName` was written under `CurrentVersion\\Run` on `SRV-APP-04`?",
+          "question_ar": "إيه اسم الـ `RegValueName` المشبوه اللي اتكتب تحت `CurrentVersion\\Run` على `SRV-APP-04`؟",
+          "hint_en": "Filter `event_simpleName=RegGenericValueUpdate ComputerName=SRV-APP-04`.",
+          "hint_ar": "فلتر `event_simpleName=RegGenericValueUpdate ComputerName=SRV-APP-04`.",
+          "answers": ["ironvaultagent"],
+          "placeholder": "e.g. ValueName",
+          "solutionQuery": "event_simpleName=RegGenericValueUpdate\n| where match(RegStringValue, \"(?i)Temp|svc_check\")\n| table _time, ComputerName, UserName, RegValueName, RegStringValue",
+          "explain_en": "`IronVaultAgent` points directly to `C:\\Windows\\Temp\\svc_check.exe --daemon` for persistent startup on `SRV-APP-04`.",
+          "explain_ar": "القيمة `IronVaultAgent` بتشاور مباشرة على `C:\\Windows\\Temp\\svc_check.exe --daemon` للثبات على `SRV-APP-04`."
+        },
+        {
+          "id": "cs-10",
+          "tactic": "command-and-control",
+          "title": "Identify the attacker staging domain in DNS",
+          "question_en": "What `DomainName` did `powershell.exe` query on `SRV-WEB-02` in `DnsRequest`?",
+          "question_ar": "إيه الـ `DomainName` اللي استعلمت عنه `powershell.exe` على `SRV-WEB-02` في `DnsRequest`؟",
+          "hint_en": "Filter `event_simpleName=DnsRequest ContextBaseFileName=powershell.exe`.",
+          "hint_ar": "فلتر `event_simpleName=DnsRequest ContextBaseFileName=powershell.exe`.",
+          "answers": ["vault-cdn.example.invalid"],
+          "placeholder": "e.g. evil.example.invalid",
+          "solutionQuery": "event_simpleName=DnsRequest ContextBaseFileName=powershell.exe\n| table _time, ComputerName, UserName, ContextBaseFileName, DomainName",
+          "explain_en": "`vault-cdn.example.invalid` was resolved at 11:12:08Z immediately before `svc_check.exe` landed in `C:\\Windows\\Temp`.",
+          "explain_ar": "الدومين `vault-cdn.example.invalid` اتحل الساعة 11:12:08Z قبل نزول `svc_check.exe` فوراً."
         }
       ]
     }

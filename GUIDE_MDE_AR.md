@@ -1,8 +1,8 @@
 # دليل اللاب الأول (بالعربي) — Microsoft Defender for Endpoint (KQL)
 
 ## اسم السيناريو: **Operation Silent Click**
-- **حجم الداتا:** `516` لوج خام (منها ضوضاء يومية واقعية على 10 أجهزة + قصة اختراق كاملة!).
-- **الجداول المتاحة:** `DeviceProcessEvents` · `DeviceNetworkEvents` · `DeviceFileEvents` · `DeviceRegistryEvents` · `SigninLogs` · `AuditLogs` · `CloudAppEvents`
+- **حجم الداتا:** `2,202` لوج خام (ضوضاء يومية واقعية على 18 جهاز + قصة اختراق كاملة + تمويه مسافر طبيعي `omar.adel` من `AE`!).
+- **الجداول المتاحة:** `DeviceProcessEvents` · `DeviceNetworkEvents` · `DeviceFileEvents` · `DeviceRegistryEvents` · `DeviceEvents` · `SigninLogs` · `AuditLogs` · `CloudAppEvents`
 
 ---
 

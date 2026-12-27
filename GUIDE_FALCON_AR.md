@@ -1,8 +1,8 @@
 # دليل اللاب التاني (بالعربي) — CrowdStrike Falcon (Event Search)
 
 ## اسم السيناريو: **Operation Iron Vault**
-- **حجم الداتا:** `504` لوج خام من Falcon عبر 8 أجهزة (منها سيرفر ويب وسيرفر تطبيقات و DC و SQL).
-- **أنواع الأحداث المتاحة:** `ProcessRollup2` · `NetworkConnectIP4` · `DnsRequest` · `FileWritten` · `ScheduledTaskRegistered` · `LsassHandleOpen` · `UserLogonFailed` · `UserLogon`
+- **حجم الداتا:** `2,109` لوج خام من Falcon عبر 16 جهاز (منها سيرفرات ويب وتطبيقات و DC و SQL و Jump Box و Scanner!).
+- **أنواع الأحداث المتاحة:** `ProcessRollup2` · `NetworkConnectIP4` · `DnsRequest` · `FileWritten` · `ScheduledTaskRegistered` · `RegGenericValueUpdate` · `LsassHandleOpen` · `UserLogonFailed` · `UserLogon`
 
 ---
 

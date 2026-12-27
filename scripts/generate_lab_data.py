@@ -90,15 +90,27 @@ def build_mde_dataset() -> tuple[list[dict], dict]:
         ("10.10.100.12", 445, "SRV-FILE-01.corp.example.invalid"),
     ]
 
-    # --- Heavy realistic enterprise background noise (~480 events) ---
-    for i in range(180):
+    # --- Heavy realistic enterprise background noise (~2,100+ events) ---
+    extra_hosts = [
+        ("WS-LEG-001", "10.10.60.11", "layla.samir"),
+        ("WS-LEG-002", "10.10.60.12", "rami.youssef"),
+        ("WS-EXC-001", "10.10.70.10", "tarek.mansour"),
+        ("WS-SAL-012", "10.10.50.42", "heba.ali"),
+        ("WS-ENG-009", "10.10.40.39", "ziad.hany"),
+        ("WS-IT-009", "10.10.10.29", "salma.nasr"),
+        ("SRV-DC-01", "10.10.1.10", "SYSTEM"),
+        ("SRV-BKUP-01", "10.10.100.30", "svc_backup"),
+    ]
+    hosts.extend(extra_hosts)
+
+    for i in range(720):
         host, _ip, user = RNG.choice(hosts)
         parent, child, folder, cmd = RNG.choice(benign_procs)
-        if host == "WS-IT-007" and i % 15 == 0:
+        if host in ("WS-IT-007", "WS-IT-009") and i % 18 == 0:
             parent, child, folder, cmd = ("explorer.exe", "powershell.exe", r"C:\Windows\System32\WindowsPowerShell\v1.0", "powershell.exe -NoProfile -File C:\\IT\\healthcheck.ps1")
         events.append({
             "Table": "DeviceProcessEvents",
-            "Timestamp": iso_z(rand_time(base, 240)),
+            "Timestamp": iso_z(rand_time(base, 480)),
             "DeviceName": host,
             "AccountName": user,
             "ActionType": "ProcessCreated",
@@ -108,16 +120,16 @@ def build_mde_dataset() -> tuple[list[dict], dict]:
             "ProcessCommandLine": cmd,
             "ProcessId": RNG.randint(1200, 9800),
             "ProcessIntegrityLevel": "High" if user.startswith("svc_") else "Medium",
-            "SHA256": fake_sha256(f"benign-proc-{child}-{i%12}"),
+            "SHA256": fake_sha256(f"benign-proc-{child}-{i%20}"),
         })
 
-    for i in range(120):
+    for i in range(520):
         host, _ip, user = RNG.choice(hosts)
         rip, rport, rurl = RNG.choice(benign_urls)
         proc = RNG.choice(["chrome.exe", "msedge.exe", "teams.exe", "outlook.exe", "svchost.exe"])
         events.append({
             "Table": "DeviceNetworkEvents",
-            "Timestamp": iso_z(rand_time(base, 240)),
+            "Timestamp": iso_z(rand_time(base, 480)),
             "DeviceName": host,
             "AccountName": user,
             "ActionType": "ConnectionSuccess",
@@ -128,12 +140,12 @@ def build_mde_dataset() -> tuple[list[dict], dict]:
             "RemoteUrl": rurl,
         })
 
-    for i in range(60):
+    for i in range(280):
         host, _ip, user = RNG.choice(hosts)
-        fname = RNG.choice(["Q4_Summary.xlsx", "Meeting_Notes.docx", "ChromeUpdate.tmp", "cache_01.dat", "invoice_approved.pdf", "logo.png"])
+        fname = RNG.choice(["Q4_Summary.xlsx", "Meeting_Notes.docx", "ChromeUpdate.tmp", "cache_01.dat", "invoice_approved.pdf", "logo.png", "backup_index.dat", "slides_final.pptx"])
         events.append({
             "Table": "DeviceFileEvents",
-            "Timestamp": iso_z(rand_time(base, 240)),
+            "Timestamp": iso_z(rand_time(base, 480)),
             "DeviceName": host,
             "RequestAccountName": user,
             "ActionType": "FileCreated",
@@ -143,11 +155,11 @@ def build_mde_dataset() -> tuple[list[dict], dict]:
             "SHA256": fake_sha256(f"benign-file-{fname}-{i}"),
         })
 
-    for i in range(30):
+    for i in range(130):
         host, _ip, user = RNG.choice(hosts)
         events.append({
             "Table": "DeviceRegistryEvents",
-            "Timestamp": iso_z(rand_time(base, 240)),
+            "Timestamp": iso_z(rand_time(base, 480)),
             "DeviceName": host,
             "AccountName": user,
             "ActionType": "RegistryValueSet",
@@ -157,11 +169,24 @@ def build_mde_dataset() -> tuple[list[dict], dict]:
             "InitiatingProcessFileName": RNG.choice(["OneDriveSetup.exe", "Update.exe"]),
         })
 
-    for i in range(55):
-        host, ip, user = RNG.choice(hosts[:8])
+    for i in range(120):
+        host, _ip, user = RNG.choice(hosts)
+        events.append({
+            "Table": "DeviceEvents",
+            "Timestamp": iso_z(rand_time(base, 480)),
+            "DeviceName": host,
+            "AccountName": user,
+            "ActionType": RNG.choice(["AntivirusScanCompleted", "BrowserLaunchedToOpenUrl", "ScheduledTaskUpdated", "FirewallRuleUpdated"]),
+            "InitiatingProcessFileName": RNG.choice(["MsMpEng.exe", "chrome.exe", "svchost.exe"]),
+            "FileName": RNG.choice(["", "taskhostw.exe", "msedge.exe"]),
+            "AdditionalFields": "Routine endpoint telemetry",
+        })
+
+    for i in range(220):
+        host, ip, user = RNG.choice(hosts[:14])
         events.append({
             "Table": "SigninLogs",
-            "Timestamp": iso_z(rand_time(base, 240)),
+            "Timestamp": iso_z(rand_time(base, 480)),
             "UserPrincipalName": f"{user}@corp.example.invalid",
             "IPAddress": ip,
             "Country": "EG",
@@ -171,28 +196,41 @@ def build_mde_dataset() -> tuple[list[dict], dict]:
             "UserAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/132.0",
         })
 
-    for i in range(25):
-        host, ip, user = RNG.choice(hosts[:8])
+    # Legitimate traveler decoy: omar.adel signs in from UAE (AE) on managed Windows Edge!
+    events.append({
+        "Table": "SigninLogs",
+        "Timestamp": "2026-12-27T09:15:22.000Z",
+        "UserPrincipalName": "omar.adel@corp.example.invalid",
+        "IPAddress": "198.51.100.77",
+        "Country": "AE",
+        "ResultType": "0",
+        "AppDisplayName": "Microsoft 365",
+        "ClientAppUsed": "Browser",
+        "UserAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edg/132.0",
+    })
+
+    for i in range(130):
+        host, ip, user = RNG.choice(hosts[:14])
         events.append({
             "Table": "CloudAppEvents",
-            "Timestamp": iso_z(rand_time(base, 240)),
+            "Timestamp": iso_z(rand_time(base, 480)),
             "AccountId": f"{user}@corp.example.invalid",
             "Application": RNG.choice(["Microsoft SharePoint Online", "Microsoft Exchange Online", "Microsoft OneDrive for Business"]),
             "ActionType": RNG.choice(["FileDownloaded", "FilePreviewed", "MailItemsAccessed"]),
             "IPAddress": ip,
             "CountryCode": "EG",
-            "Target": RNG.choice(["Q4_Deck.pptx", "Policy_2026.pdf", "SharedInbox"]),
+            "Target": RNG.choice(["Q4_Deck.pptx", "Policy_2026.pdf", "SharedInbox", "OrgChart.pdf"]),
         })
 
-    for i in range(10):
+    for i in range(45):
         events.append({
             "Table": "AuditLogs",
-            "Timestamp": iso_z(rand_time(base, 240)),
+            "Timestamp": iso_z(rand_time(base, 480)),
             "OperationName": RNG.choice(["Update user", "Reset password (by admin)", "User registered security info"]),
             "Result": "success",
             "Actor": "it.admin@corp.example.invalid",
             "ActorIP": "10.10.10.22",
-            "TargetResource": RNG.choice(["omar.adel", "mona.kamal", "dina.mahmoud"]),
+            "TargetResource": RNG.choice(["omar.adel", "mona.kamal", "dina.mahmoud", "layla.samir", "ziad.hany"]),
             "Details": "Routine IT directory administration",
         })
 
@@ -491,22 +529,34 @@ def build_falcon_dataset() -> tuple[list[dict], dict]:
         ("explorer.exe", r"\Device\HarddiskVolume3\Windows\System32\notepad.exe", "notepad.exe todo.txt"),
     ]
 
-    # Heavy background noise (~480 Falcon events)
-    for i in range(190):
+    # Heavy background noise (~2,100+ Falcon events)
+    extra_f_hosts = [
+        ("WS-HR-04", "10.20.70.14", "mona.salem"),
+        ("WS-DEV-06", "10.20.80.16", "karim.hassan"),
+        ("WS-DEV-07", "10.20.80.17", "nour.ibrahim"),
+        ("WS-SAL-05", "10.20.90.15", "hana.tarek"),
+        ("WS-SEC-01", "10.20.40.25", "soc.scanner"),
+        ("JMP-IT-01", "10.20.1.50", "it.jumpadmin"),
+        ("SRV-BKUP-01", "10.20.10.90", "svc_backup"),
+        ("SRV-FILE-02", "10.20.10.33", "svc_files"),
+    ]
+    hosts.extend(extra_f_hosts)
+
+    for i in range(780):
         host, _ip, user = RNG.choice(hosts)
         parent, img, cmd = RNG.choice(benign_f_procs)
         events.append({
-            "_time": iso_z(rand_time(base, 240)),
+            "_time": iso_z(rand_time(base, 480)),
             "event_simpleName": "ProcessRollup2",
             "ComputerName": host,
             "UserName": user,
             "ParentBaseFileName": parent,
             "ImageFileName": img,
             "CommandLine": cmd,
-            "SHA256HashData": fake_sha256(f"f-benign-{i%15}"),
+            "SHA256HashData": fake_sha256(f"f-benign-{i%25}"),
         })
 
-    for i in range(120):
+    for i in range(520):
         host, _ip, user = RNG.choice(hosts)
         dest_ip, dest_port, domain = RNG.choice([
             ("198.51.100.30", 443, "updates.example.invalid"),
@@ -514,9 +564,10 @@ def build_falcon_dataset() -> tuple[list[dict], dict]:
             ("198.51.100.32", 443, "api-saas.example.invalid"),
             ("10.20.1.10", 389, "SRV-DC-01.corp.example.invalid"),
             ("10.20.10.60", 1433, "SRV-SQL-02.corp.example.invalid"),
+            ("10.20.10.33", 445, "SRV-FILE-02.corp.example.invalid"),
         ])
         events.append({
-            "_time": iso_z(rand_time(base, 240)),
+            "_time": iso_z(rand_time(base, 480)),
             "event_simpleName": "NetworkConnectIP4",
             "ComputerName": host,
             "UserName": user,
@@ -526,21 +577,21 @@ def build_falcon_dataset() -> tuple[list[dict], dict]:
             "DomainName": domain,
         })
 
-    for i in range(60):
+    for i in range(280):
         host, _ip, user = RNG.choice(hosts)
         events.append({
-            "_time": iso_z(rand_time(base, 240)),
+            "_time": iso_z(rand_time(base, 480)),
             "event_simpleName": "DnsRequest",
             "ComputerName": host,
             "UserName": user,
             "ContextBaseFileName": RNG.choice(["chrome.exe", "svchost.exe", "msedge.exe"]),
-            "DomainName": RNG.choice(["portal.example.invalid", "updates.example.invalid", "mail.example.invalid", "time.example.invalid"]),
+            "DomainName": RNG.choice(["portal.example.invalid", "updates.example.invalid", "mail.example.invalid", "time.example.invalid", "cdn.example.invalid"]),
         })
 
-    for i in range(40):
+    for i in range(180):
         host, _ip, user = RNG.choice(hosts)
         events.append({
-            "_time": iso_z(rand_time(base, 240)),
+            "_time": iso_z(rand_time(base, 480)),
             "event_simpleName": "FileWritten",
             "ComputerName": host,
             "UserName": user,
@@ -549,10 +600,10 @@ def build_falcon_dataset() -> tuple[list[dict], dict]:
             "SHA256HashData": fake_sha256(f"f-doc-{i}"),
         })
 
-    for i in range(40):
-        host, ip, user = RNG.choice(hosts[:4])
+    for i in range(180):
+        host, ip, user = RNG.choice(hosts[:12])
         events.append({
-            "_time": iso_z(rand_time(base, 240)),
+            "_time": iso_z(rand_time(base, 480)),
             "event_simpleName": "UserLogon",
             "ComputerName": host,
             "UserName": user,
@@ -560,11 +611,35 @@ def build_falcon_dataset() -> tuple[list[dict], dict]:
             "Result": "success",
         })
 
+    for i in range(45):
+        host, ip, user = RNG.choice(hosts[:12])
+        events.append({
+            "_time": iso_z(rand_time(base, 480)),
+            "event_simpleName": "UserLogonFailed",
+            "ComputerName": host,
+            "UserName": user,
+            "RemoteAddressIP4": ip,
+            "Result": "failure",
+        })
+
+    for i in range(45):
+        host, _ip, user = RNG.choice(hosts)
+        events.append({
+            "_time": iso_z(rand_time(base, 480)),
+            "event_simpleName": "RegGenericValueUpdate",
+            "ComputerName": host,
+            "UserName": user,
+            "RegObjectName": r"\REGISTRY\MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Run",
+            "RegValueName": RNG.choice(["OneDrive", "TeamsMachineInstaller", "EdgeAutoLaunch"]),
+            "RegStringValue": r"C:\Program Files\OneDrive\OneDrive.exe",
+            "ImageFileName": r"\Device\HarddiskVolume3\Program Files\OneDrive\OneDriveSetup.exe",
+        })
+
     # Legitimate EDR LSASS noise (should be excluded!)
-    for i in range(8):
+    for i in range(32):
         host, _ip, _user = RNG.choice(hosts)
         events.append({
-            "_time": iso_z(rand_time(base, 240)),
+            "_time": iso_z(rand_time(base, 480)),
             "event_simpleName": "LsassHandleOpen",
             "ComputerName": host,
             "UserName": "SYSTEM",
@@ -691,6 +766,17 @@ def build_falcon_dataset() -> tuple[list[dict], dict]:
             "ImageFileName": r"\Device\HarddiskVolume3\Windows\System32\wevtutil.exe",
             "CommandLine": "wevtutil.exe cl Security",
             "SHA256HashData": fake_sha256("wevtutil.exe"),
+        },
+        # 8b. Persistence via Registry Run Key on SRV-APP-04
+        {
+            "_time": "2026-12-27T11:20:05.000Z",
+            "event_simpleName": "RegGenericValueUpdate",
+            "ComputerName": "SRV-APP-04",
+            "UserName": "svc_app",
+            "RegObjectName": r"\REGISTRY\MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Run",
+            "RegValueName": "IronVaultAgent",
+            "RegStringValue": r"C:\Windows\Temp\svc_check.exe --daemon",
+            "ImageFileName": r"\Device\HarddiskVolume3\Windows\Temp\svc_check.exe",
         },
     ]
 
