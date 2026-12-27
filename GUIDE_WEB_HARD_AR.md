@@ -1,51 +1,22 @@
-# دليل اللاب التالت (Hard — بالعربي) — Web Server Compromise (*Operation Glass Shell*)
+# دليل اللاب التالت (Expert / Hard — بالعربي) — *Operation Glass Shell*
 
-## نبذة عن السيناريو
-- **الصعوبة:** **Hard** (تحقيق متعدد الطبقات عبر 5 جداول مختلفة!)
-- **حجم الداتا:** **`2,620` لوج خام** حوالين سيرفر التجارة الإلكترونية **`SRV-ECOM-WEB01` (`10.30.10.15`)** وسيرفر الداتابيز **`SRV-ECOM-DB01` (`10.30.10.50`)** وجدار الحماية **`FW-DMZ-01`**.
-- **الجداول المتاحة:** `WebServerLogs` · `FirewallLogs` · `DeviceProcessEvents` · `DeviceFileEvents` · `AuthLogs`
-
----
-
-## الفخوخ (Decoys) اللي لازم متقعش فيها
-1. **`198.51.100.144` (`Nikto/2.5.0`):** عمل **110 طلب** عشوائي على `/wp-admin/` و `/.env` و `/phpmyadmin/` — **كلهم فشلوا (`403`/`404`)!** ده Decoy/Red Herring!
-2. **`10.30.1.99` (`UptimeRobot-Internal/1.2`):** بيضرب `/health` كل 5 دقائق — ده مراقب داخلي طبيعي.
+## مستوى الصعوبة: **Expert / Hard**
+- **حجم الداتا:** **`4,823` لوج خام** عبر **7 جداول** (`WafLogs`, `WebServerLogs`, `FirewallLogs`, `DnsLogs`, `DeviceProcessEvents`, `DeviceFileEvents`, `AuthLogs`).
+- **4 فخوخ (Red Herrings) متعمدة:**
+  1. **`198.51.100.144` (`Nikto/2.5.0`)**: 150 طلب فاشل (`403`/`404`).
+  2. **`198.51.100.201` (`nuclei/3.3.2`)**: 120 فحص CVE عشوائي (`CVE-2023-34362`, `CVE-2024-4577`, `CVE-2024-21626`, `CVE-2023-4966`) — **كلهم `block` في الـ WAF!**
+  3. **`10.30.1.99` (`UptimeRobot-Internal`)**: 96 فحص `/health`.
+  4. **`WS-DEVOPS-01` (`devops.ci`)**: ملف `nightly.7z` + رفع **220 MB** لـ `198.51.100.250` (`PolicyName: Approved-DR-Backup`)! — بيخدع أي حد يعمل `order by SentBytes desc` من غير ما يعمل `sum(SentBytes)`!
 
 ---
 
-## قصة الهجوم الكاملة (من البداية للنهاية)
-1. **`14:02:10Z` — استكشاف:** المهاجم الحقيقي **`203.0.113.210`** جرّب `GET /api/v1/upload` وأخد `405`.
-2. **`14:03:45Z` — رفع Webshell بتزوير `Content-Type`:**  
-   رفع ملف **`diag_cache.aspx`** عبر `POST /api/v1/upload` بنوع مزوّر `image/jpeg` وأخد **`201 Created`**.
-3. **`14:04:12Z` — Webshell Exec + قراءة `web.config`:**  
-   طلب `/uploads/diag_cache.aspx?key=sysinfo&c=whoami` → `w3wp.exe` شغّلت `cmd.exe` وقرأت **`web.config`** وسرقت باسورد **`svc_ecom_db`**.
-4. **`14:05:30Z` — إسقاط الـ Payload التاني:**  
-   `powershell.exe -w hidden` نزّلت **`app_health.exe`** (`8cabc5011cd0...`) في **`C:\ProgramData\Cache`**.
-5. **`14:06:15Z` — تعطيل Defender:**  
-   إضافة استثناء **`Add-MpPreference -ExclusionPath C:\ProgramData\Cache`**.
-6. **`14:07:02Z` — Persistence عبر Windows Service:**  
-   إنشاء الخدمة **`EcomTelemetrySvc`** بـ `sc.exe create` و `start= auto`.
-7. **`14:08:20Z` → `14:09:44Z` — سحب قاعدة البيانات:**  
-   دخول **NTLM** بحساب `svc_ecom_db` من `10.30.10.15` على `SRV-ECOM-DB01`، ثم سحب **`612,400,000` بايت (~584 MB)** عبر بورت `1433` في `FirewallLogs`!
-8. **`14:11:10Z` — الضغط والتجهيز:**  
-   ضغط البيانات بـ `7z.exe` في **`orders_dump.7z`**.
-9. **`14:13:05Z` — تسريب 418 MB:**  
-   رفع `438,304,768` بايت (~418 MB) لـ **`203.0.113.215:8443`** (`backup-cdn.example.invalid`).
-10. **`14:15:22Z` — مسح الآثار:**  
-    مسح سجل **`Application`** بـ `wevtutil.exe cl Application`.
-
----
-
-## أوامر KQL البداية
-```kusto
-// 1) تفرقة الـ Scanner الفاشل عن المهاجم الحقيقي
-WebServerLogs
-| where Method == "POST" and StatusCode == 201
-| project Timestamp, ClientIP, UriPath, UriQuery, ContentType, UserAgent
-
-// 2) أكبر تحويلات في Firewall (سحب DB وتسريب خارجي)
-FirewallLogs
-| order by SentBytes desc
-| take 10
-| project Timestamp, SourceIP, DestinationIP, DestinationPort, DestinationHost, SentBytes, ReceivedBytes
-```
+## ملخص القصة الحقيقية (14 خطوة)
+1. **Monitor-mode CVE bypass (`CVE-2025-24813`):** المهاجم `203.0.113.210` عدّى من `WAF-EDGE-01` لأن القاعدة كانت على `allow_monitor`!
+2. **تدوير الـ IP:** `203.0.113.219` (بنفس الـ User-Agent) رفع **`cache_handler.aspx`** بنوع مزوّر `image/jpeg` (`HTTP 201`).
+3. **أمر PowerShell مشفّر Base64 (UTF-16LE):** يفكّه يطلع: `STAGE_HOST=telemetry-sync.example.invalid;FILE=metrics_agent.exe;TARGET=C:\ProgramData\SysCache`.
+4. **Defender Exclusion + Service:** استثناء `C:\ProgramData\SysCache` وإنشاء **`WinMetricsSync`**.
+5. **3-Hop Pivot:** `SRV-ECOM-WEB01` → **`SRV-JUMP-02` (RDP / NTLM)** → `SRV-ECOM-DB01` بحساب **`svc_ecom_ops`**.
+6. **سحب 680 MB من SQL** (`1433`) وضغط **`cust_orders_q4.7z`**.
+7. **تسريب مقسّم (Chunked Exfiltration):** **12 دفعة × ~38 MB = `455,200,000` بايت** لـ `203.0.113.215:8443`!
+8. **DNS TXT Tunneling:** **18 استعلام** بسوبدومين طويل عشوائي على **`exf-dns.example.invalid`**.
+9. **مسح `Application` Event Log** بـ `wevtutil.exe cl Application`.

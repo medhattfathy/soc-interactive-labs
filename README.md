@@ -6,14 +6,14 @@ Live hands-on **browser-based Threat Hunting & SOC Investigation Labs** by **Med
 
 ## What's Inside
 
-- **6,931 full-schema raw events** across three complete, sanitized multi-stage attack stories (RFC 5737 IPs & `.example.invalid` domains) with authentic MDE/Entra/Falcon/Web/Firewall fields buried inside heavy enterprise noise.
+- **9,134 full-schema raw events** across three complete, sanitized multi-stage attack stories (RFC 5737 IPs & `.example.invalid` domains) with authentic MDE/Entra/Falcon/WAF/Web/DNS/Firewall fields buried inside heavy enterprise noise.
 - **Working in-browser Query Engines:**
   - **Lab 1 — Microsoft Defender for Endpoint (KQL)** (*Operation Silent Click*, `2,202` events, **Intermediate**, 10 challenges)
   - **Lab 2 — CrowdStrike Falcon Event Search** (*Operation Iron Vault*, `2,109` events, **Intermediate**, 10 challenges)
-  - **Lab 3 — Web Server Compromise (KQL + Web + Firewall + EDR + Auth)** (*Operation Glass Shell*, `2,620` events, **Hard**, 12 challenges)
-- **32 Guided Challenges** with bilingual **EN / AR** questions, hints, live answer checking, saved progress (`localStorage`), solution queries, red-herring decoys, and full walkthrough explanations.
+  - **Lab 3 — Expert Web Server Compromise** (*Operation Glass Shell*, `4,823` events, **Expert / Hard**, 14 challenges — WAF monitor-mode CVE bypass, 4 decoys, IP rotation, Base64 decoding, 3-hop pivot, chunked exfiltration, DNS TXT tunneling)
+- **34 Guided Challenges** with bilingual **EN / AR** questions, hints, live answer checking, saved progress (`localStorage`), solution queries, red-herring decoys, and full walkthrough explanations.
 - **Interactive SOC Console:** Live schema explorer (click any table/field to insert), sortable results, inline result filter, CSV export, and a **Raw JSON Event Inspector Drawer** showing full 20+ field authentic event envelopes.
-- **Automated CI:** GitHub Actions runs `node scripts/test_engines.js` to verify **every single one of the 32 solution queries** returns the expected rows!
+- **Automated CI:** GitHub Actions runs `node scripts/test_engines.js` to verify **every single one of the 34 solution queries** returns the expected rows!
 
 ## Local Preview
 

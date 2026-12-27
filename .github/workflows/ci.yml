@@ -18,5 +18,5 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Test all 32 MDE, Falcon, and Hard Web Lab solution queries
+      - name: Test all 34 MDE, Falcon, and Expert Web Lab solution queries
         run: node scripts/test_engines.js

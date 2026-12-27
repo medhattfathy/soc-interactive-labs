@@ -384,6 +384,8 @@
             const alias = eq ? eq[1] : `${fn}_${arg || "rows"}`;
             if (fn === "count") {
               obj[alias] = grp.items.length;
+            } else if (fn === "sum") {
+              obj[alias] = grp.items.reduce((acc, x) => acc + (Number(getField(x, arg)) || 0), 0);
             } else if (fn === "dcount") {
               obj[alias] = new Set(grp.items.map((x) => getField(x, arg)).filter((v) => v !== undefined && v !== "")).size;
             } else if (fn === "make_set") {
