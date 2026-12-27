@@ -25,7 +25,13 @@ for (const lab of labsDoc.labs) {
       if (!res.rows || res.rows.length === 0) {
         throw new Error("Returned 0 rows!");
       }
-      const blob = res.rows.map((r) => Object.values(r).join(" ")).join(" ").toLowerCase();
+      let blob = res.rows.map((r) => Object.values(r).join(" ")).join(" ");
+      // Also decode any PowerShell UTF-16LE -enc Base64 payload to verify encoded challenges!
+      const encMatch = blob.match(/-enc\s+([A-Za-z0-9+/=]{16,})/i);
+      if (encMatch) {
+        blob += " " + Buffer.from(encMatch[1], "base64").toString("utf16le");
+      }
+      blob = blob.toLowerCase();
       const matched = ch.answers.some((a) => blob.includes(a.toLowerCase()));
       if (!matched) {
         throw new Error(`Rows returned (${res.rows.length}) did not contain expected answer ${JSON.stringify(ch.answers)}`);
