@@ -25,7 +25,7 @@ for (const lab of labsDoc.labs) {
       if (!res.rows || res.rows.length === 0) {
         throw new Error("Returned 0 rows!");
       }
-      const blob = JSON.stringify(res.rows).toLowerCase();
+      const blob = res.rows.map((r) => Object.values(r).join(" ")).join(" ").toLowerCase();
       const matched = ch.answers.some((a) => blob.includes(a.toLowerCase()));
       if (!matched) {
         throw new Error(`Rows returned (${res.rows.length}) did not contain expected answer ${JSON.stringify(ch.answers)}`);
