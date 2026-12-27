@@ -1,0 +1,22 @@
+name: Verify Interactive Labs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Test all 16 MDE (KQL) and CrowdStrike Falcon solution queries
+        run: node scripts/test_engines.js

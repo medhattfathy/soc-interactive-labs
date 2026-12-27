@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SOC Interactive Labs — MDE (KQL) & CrowdStrike Falcon | Medhat Fathy</title>
+  <meta name="description" content="Hands-on browser-based SOC Threat Hunting Labs with 1,000+ raw events, working KQL & CrowdStrike Falcon Event Search query engines, guided challenges, and full JSON log inspection." />
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">SOC</div>
+      <div>
+        <div class="title">Interactive Threat Hunting Labs</div>
+        <div class="sub">by <a href="https://medhattfathy.github.io/" target="_blank" rel="noopener">Medhat Fathy (medhattfathy)</a> · Zero-backend browser console</div>
+      </div>
+    </div>
+    <div class="lab-switch" id="labSwitch"></div>
+    <div class="top-actions">
+      <button id="langToggle" class="btn ghost" type="button" title="Toggle EN / AR explanations">AR / EN</button>
+      <a id="downloadData" class="btn ghost" href="#" download>Download JSON</a>
+      <button id="resetProgress" class="btn ghost danger-text" type="button">Reset</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar">
+      <div class="sidebar-tabs">
+        <button class="stab active" data-tab="challenges">Challenges</button>
+        <button class="stab" data-tab="briefing">Briefing</button>
+        <button class="stab" data-tab="schema">Schema</button>
+      </div>
+
+      <div id="tab-challenges" class="tab-pane active">
+        <div class="progress-wrap">
+          <div class="progress-meta">
+            <span id="progressLabel">0 / 8 Solved</span>
+            <span id="progressPct">0%</span>
+          </div>
+          <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+        </div>
+        <div id="challengeList" class="challenge-list"></div>
+      </div>
+
+      <div id="tab-briefing" class="tab-pane">
+        <div class="briefing-card">
+          <div class="chip-row">
+            <span id="briefPlatform" class="pill blue"></span>
+            <span id="briefDiff" class="pill amber"></span>
+            <span id="briefCount" class="pill slate"></span>
+          </div>
+          <h2 id="briefTitle"></h2>
+          <p id="briefText" class="brief-text"></p>
+          <h3>Environment Assets</h3>
+          <div id="envTable"></div>
+          <h3>Starter Queries</h3>
+          <div id="quickQueries" class="quick-list"></div>
+        </div>
+      </div>
+
+      <div id="tab-schema" class="tab-pane">
+        <div class="schema-hint" id="schemaHint">Click any table/event or field name to insert into the query editor.</div>
+        <div id="schemaList" class="schema-list"></div>
+      </div>
+    </aside>
+
+    <section class="console">
+      <div class="editor-panel">
+        <div class="editor-bar">
+          <div class="editor-title">
+            <span class="dot"></span>
+            <span id="consoleLabel">Query Console</span>
+          </div>
+          <div class="editor-btns">
+            <span class="shortcut">Ctrl + Enter</span>
+            <button id="clearBtn" class="btn ghost" type="button">Clear</button>
+            <button id="runBtn" class="btn primary" type="button">Run Query</button>
+          </div>
+        </div>
+        <textarea id="queryInput" spellcheck="false" autocomplete="off" aria-label="Query editor"></textarea>
+        <div id="quickChips" class="quick-chips"></div>
+      </div>
+
+      <div id="errorBanner" class="error-banner hidden"></div>
+
+      <div class="results-panel">
+        <div class="results-bar">
+          <div class="res-stats">
+            <span id="resCount">0 rows</span>
+            <span class="sep">·</span>
+            <span id="resTime">0 ms</span>
+          </div>
+          <div class="res-actions">
+            <input id="resultFilter" type="text" placeholder="Filter visible results..." />
+            <button id="exportCsvBtn" class="btn ghost" type="button">Export CSV</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="resultTable">
+            <thead id="resultHead"></thead>
+            <tbody id="resultBody"></tbody>
+          </table>
+          <div id="emptyState" class="empty-state hidden">No matching events returned. Try widening your filter or checking table/field names.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="jsonDrawer" class="drawer hidden" role="dialog" aria-label="Raw event inspector">
+    <div class="drawer-head">
+      <h3>Raw Event JSON</h3>
+      <div>
+        <button id="copyJsonBtn" class="btn ghost" type="button">Copy JSON</button>
+        <button id="closeDrawerBtn" class="btn ghost" type="button">Close</button>
+      </div>
+    </div>
+    <pre id="jsonBody" class="json-body"></pre>
+  </div>
+
+  <script src="assets/kql-engine.js"></script>
+  <script src="assets/falcon-engine.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
