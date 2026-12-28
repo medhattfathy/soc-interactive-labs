@@ -38,14 +38,22 @@
     resTime: document.getElementById("resTime"),
     resultFilter: document.getElementById("resultFilter"),
     exportCsvBtn: document.getElementById("exportCsvBtn"),
+    exportRawBtn: document.getElementById("exportRawBtn"),
     resultHead: document.getElementById("resultHead"),
     resultBody: document.getElementById("resultBody"),
     emptyState: document.getElementById("emptyState"),
     jsonDrawer: document.getElementById("jsonDrawer"),
+    drawerTitle: document.getElementById("drawerTitle"),
+    drawerBadges: document.getElementById("drawerBadges"),
+    drawerDecoded: document.getElementById("drawerDecoded"),
+    rawBody: document.getElementById("rawBody"),
+    fieldsBody: document.getElementById("fieldsBody"),
     jsonBody: document.getElementById("jsonBody"),
     copyJsonBtn: document.getElementById("copyJsonBtn"),
     closeDrawerBtn: document.getElementById("closeDrawerBtn"),
   };
+  let drawerView = "raw";
+  let activeEvent = null;
 
   function loadProgress() {
     try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch { return {}; }
@@ -264,11 +272,55 @@
       .join("");
     els.resultBody.querySelectorAll("tr").forEach((tr) => {
       tr.addEventListener("click", () => {
-        const obj = rows[Number(tr.dataset.ridx)];
-        els.jsonBody.textContent = JSON.stringify(obj, null, 2);
-        els.jsonDrawer.classList.remove("hidden");
+        openEventDrawer(rows[Number(tr.dataset.ridx)]);
       });
     });
+  }
+
+  function renderDrawerView() {
+    document.querySelectorAll(".dtab").forEach((b) => b.classList.toggle("active", b.dataset.dview === drawerView));
+    els.rawBody.classList.toggle("hidden", drawerView !== "raw");
+    els.fieldsBody.classList.toggle("hidden", drawerView !== "fields");
+    els.jsonBody.classList.toggle("hidden", drawerView !== "json");
+  }
+
+  function openEventDrawer(obj) {
+    activeEvent = obj;
+    const fmt = window.RawFormatter.toRawFormat(obj);
+    const badges = window.RawFormatter.detectBadges(obj);
+    const decoded = window.RawFormatter.decodeBase64Enc(obj);
+    els.drawerTitle.textContent = fmt.format;
+    els.rawBody.textContent = fmt.raw;
+    els.jsonBody.textContent = JSON.stringify(obj, null, 2);
+    els.drawerBadges.innerHTML = badges.length
+      ? badges.map((b) => `<span class="dbadge ${b.sev}">${esc(b.text)}</span>`).join("")
+      : `<span class="dbadge ok">No heuristic flags</span>`;
+    if (decoded) {
+      els.drawerDecoded.classList.remove("hidden");
+      els.drawerDecoded.textContent = `Decoded -enc (UTF-16LE):\n${decoded}`;
+    } else {
+      els.drawerDecoded.classList.add("hidden");
+      els.drawerDecoded.textContent = "";
+    }
+    const rowsHtml = Object.entries(obj).map(([k, v]) => {
+      const tip = window.RawFormatter.getTip(k, lang);
+      return `<tr><td><strong>${esc(k)}</strong></td><td>${esc(v)}</td><td class="tip ${lang === "ar" ? "rtl" : ""}">${esc(tip || "—")}</td></tr>`;
+    }).join("");
+    els.fieldsBody.innerHTML = `<table><thead><tr><th>Field</th><th>Value</th><th>${lang === "ar" ? "الشرح" : "Meaning"}</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+    renderDrawerView();
+    els.jsonDrawer.classList.remove("hidden");
+  }
+
+  function exportRawLogs() {
+    if (!lastResult.rows.length) return;
+    const lines = lastResult.rows.map((r) => window.RawFormatter.toRawFormat(r).raw);
+    const blob = new Blob([lines.join("\n") + "\n"], { type: "text/plain;charset=utf-8;" });
+    const a = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    a.href = url;
+    a.download = `${activeLab.id}_raw_events.log`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function executeQuery() {
@@ -337,11 +389,16 @@
     });
     els.resultFilter.addEventListener("input", renderResultsTable);
     els.exportCsvBtn.addEventListener("click", exportCsv);
+    els.exportRawBtn.addEventListener("click", exportRawLogs);
     els.langToggle.addEventListener("click", () => {
       lang = lang === "en" ? "ar" : "en";
       localStorage.setItem("soc_labs_lang", lang);
       renderBriefing();
       renderChallenges();
+      if (activeEvent && !els.jsonDrawer.classList.contains("hidden")) openEventDrawer(activeEvent);
+    });
+    document.querySelectorAll(".dtab").forEach((btn) => {
+      btn.addEventListener("click", () => { drawerView = btn.dataset.dview; renderDrawerView(); });
     });
     els.resetProgress.addEventListener("click", () => {
       if (!activeLab) return;
@@ -351,9 +408,14 @@
     });
     els.closeDrawerBtn.addEventListener("click", () => els.jsonDrawer.classList.add("hidden"));
     els.copyJsonBtn.addEventListener("click", () => {
-      navigator.clipboard?.writeText(els.jsonBody.textContent || "");
+      const payload = drawerView === "raw"
+        ? els.rawBody.textContent
+        : drawerView === "fields" && activeEvent
+          ? Object.entries(activeEvent).map(([k, v]) => `${k}: ${v}`).join("\n")
+          : els.jsonBody.textContent;
+      navigator.clipboard?.writeText(payload || "");
       els.copyJsonBtn.textContent = "Copied!";
-      setTimeout(() => { els.copyJsonBtn.textContent = "Copy JSON"; }, 1200);
+      setTimeout(() => { els.copyJsonBtn.textContent = "Copy"; }, 1200);
     });
 
     await selectLab(labsConfig.labs[0].id);

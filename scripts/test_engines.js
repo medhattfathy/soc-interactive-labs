@@ -46,4 +46,29 @@ for (const lab of labsDoc.labs) {
 }
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed.`);
+
+// Smoke-test RawFormatter across all 3 labs (Apache, FortiGate KV, CEF, Syslog, WinEvent XML, Falcon KV)
+const vm = require("vm");
+const rfCode = fs.readFileSync(path.join(root, "assets/raw-formatter.js"), "utf8");
+const rfCtx = { window: {}, atob: (s) => Buffer.from(s, "base64").toString("binary"), Uint8Array, TextDecoder, Date, Object, String, Number, Array, JSON, Math };
+vm.runInNewContext(rfCode, rfCtx);
+const RF = rfCtx.window.RawFormatter;
+const fmtCounts = {};
+let rfChecked = 0;
+for (const lab of labsDoc.labs) {
+  const logs = JSON.parse(fs.readFileSync(path.join(root, lab.dataFile), "utf8"));
+  for (const ev of logs.slice(0, 200)) {
+    const out = RF.toRawFormat(ev);
+    if (!out || !out.raw || !out.format) throw new Error(`RawFormatter failed on ${lab.id}`);
+    fmtCounts[out.format] = (fmtCounts[out.format] || 0) + 1;
+    RF.detectBadges(ev);
+    rfChecked++;
+  }
+  for (const ev of logs) {
+    const dec = RF.decodeBase64Enc(ev);
+    if (dec) { console.log(`  [PASS] RawFormatter decoded -enc in ${lab.id}: ${dec.slice(0, 60)}...`); break; }
+  }
+}
+console.log(`\nRawFormatter checked ${rfChecked} events across formats:`, JSON.stringify(fmtCounts));
+
 process.exit(failed > 0 ? 1 : 0);

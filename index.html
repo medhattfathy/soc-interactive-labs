@@ -19,6 +19,7 @@
     <div class="lab-switch" id="labSwitch"></div>
     <div class="top-actions">
       <button id="langToggle" class="btn ghost" type="button" title="Toggle EN / AR explanations">AR / EN</button>
+      <button id="exportRawBtn" class="btn ghost" type="button" title="Download matching results as raw .log lines">Export Raw .log</button>
       <a id="downloadData" class="btn ghost" href="#" download>Download JSON</a>
       <button id="resetProgress" class="btn ghost danger-text" type="button">Reset</button>
     </div>
@@ -109,17 +110,27 @@
 
   <div id="jsonDrawer" class="drawer hidden" role="dialog" aria-label="Raw event inspector">
     <div class="drawer-head">
-      <h3>Raw Event JSON</h3>
+      <h3 id="drawerTitle">Raw Event Inspector</h3>
       <div>
-        <button id="copyJsonBtn" class="btn ghost" type="button">Copy JSON</button>
+        <button id="copyJsonBtn" class="btn ghost" type="button">Copy</button>
         <button id="closeDrawerBtn" class="btn ghost" type="button">Close</button>
       </div>
     </div>
-    <pre id="jsonBody" class="json-body"></pre>
+    <div class="drawer-tabs">
+      <button class="dtab active" data-dview="raw" type="button">Raw Wire Log</button>
+      <button class="dtab" data-dview="fields" type="button">Parsed Fields</button>
+      <button class="dtab" data-dview="json" type="button">JSON</button>
+    </div>
+    <div id="drawerBadges" class="drawer-badges"></div>
+    <div id="drawerDecoded" class="drawer-decoded hidden"></div>
+    <pre id="rawBody" class="json-body raw-view"></pre>
+    <div id="fieldsBody" class="fields-view hidden"></div>
+    <pre id="jsonBody" class="json-body hidden"></pre>
   </div>
 
   <script src="assets/kql-engine.js"></script>
   <script src="assets/falcon-engine.js"></script>
+  <script src="assets/raw-formatter.js"></script>
   <script src="assets/app.js"></script>
 </body>
 </html>
