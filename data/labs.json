@@ -7,13 +7,29 @@
       "difficulty": "Intermediate",
       "dataFile": "data/mde_logs.json",
       "defaultQuery": "DeviceProcessEvents\n| where InitiatingProcessFileName =~ \"explorer.exe\"\n| where FileName in~ (\"powershell.exe\", \"cmd.exe\", \"mshta.exe\")\n| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine\n| order by Timestamp desc",
-      "briefing_en": "On the morning of 2026-12-27, multiple telemetry streams (MDE, Entra ID, and M365) recorded 500+ enterprise events across 10 hosts. Analysts noticed suspicious activity involving a Finance workstation. Investigate from initial ClickFix execution all the way through persistence, discovery, staging, MFA fatigue, OAuth consent, inbox rule abuse, and SharePoint bulk download.",
-      "briefing_ar": "صباح يوم 2026-12-27 اتسجلت أكتر من 500 لوج عبر MDE و Entra ID و M365 على 10 أجهزة في الشركة. فيه نشاط مشبوه ظهر على جهاز في قسم المالية. مهمتك تحقق من أول خطوة (ClickFix) لحد الـ Persistence والـ Recon والـ Staging والـ MFA Fatigue و OAuth Consent والـ Inbox Rule و SharePoint Download.",
+      "briefing_en": "Full enterprise telemetry (3,300+ events across 10 tables: MDE, Entra ID, M365, EmailEvents, and DeviceLogonEvents). Investigate from the initial ClickFix phishing lure through hidden PowerShell, persistence, AD discovery, staging, MFA fatigue, OAuth consent, inbox rule abuse, SharePoint download, and lateral network logon.",
+      "briefing_ar": "أكثر من 3,300 لوج عبر 10 جداول (MDE و Entra ID و M365 و EmailEvents و DeviceLogonEvents). حقق من أول إيميل التصيد (ClickFix) لحد الـ PowerShell المخفي والـ Persistence والـ Recon والـ MFA Fatigue و OAuth Consent والـ Inbox Rule والـ Lateral Logon.",
       "environment": [
-        { "host": "WS-FIN-014", "ip": "10.10.20.44", "role": "Finance Workstation (sara.hassan)" },
-        { "host": "WS-IT-007", "ip": "10.10.10.22", "role": "IT Admin Workstation (kareem.nabil)" },
-        { "host": "SRV-FILE-01", "ip": "10.10.100.12", "role": "Internal File Server" },
-        { "host": "SRV-SQL-01", "ip": "10.10.100.25", "role": "Internal SQL Server" }
+        {
+          "host": "WS-FIN-014",
+          "ip": "10.10.20.44",
+          "role": "Finance Workstation (sara.hassan)"
+        },
+        {
+          "host": "WS-IT-007",
+          "ip": "10.10.10.22",
+          "role": "IT Admin Workstation (kareem.nabil)"
+        },
+        {
+          "host": "SRV-FILE-01",
+          "ip": "10.10.100.12",
+          "role": "Internal File Server"
+        },
+        {
+          "host": "SRV-SQL-01",
+          "ip": "10.10.100.25",
+          "role": "Internal SQL Server"
+        }
       ],
       "tables": [
         "DeviceProcessEvents",
@@ -23,12 +39,31 @@
         "DeviceEvents",
         "SigninLogs",
         "AuditLogs",
-        "CloudAppEvents"
+        "CloudAppEvents",
+        "EmailEvents",
+        "DeviceLogonEvents"
       ],
       "quickQueries": [
-        { "label": "Count by table", "query": "AllEvents\n| summarize Events = count() by Table\n| order by Events desc" },
-        { "label": "Recent Signins", "query": "SigninLogs\n| where Country != \"EG\"\n| project Timestamp, UserPrincipalName, IPAddress, Country, ResultType\n| order by Timestamp desc" },
-        { "label": "File drops in Temp", "query": "DeviceFileEvents\n| where FolderPath contains \"Temp\"\n| project Timestamp, DeviceName, FileName, FolderPath, SHA256" }
+        {
+          "label": "Count by table",
+          "query": "AllEvents\n| summarize Events = count() by Table\n| order by Events desc"
+        },
+        {
+          "label": "Recent Signins",
+          "query": "SigninLogs\n| where Country != \"EG\"\n| project Timestamp, UserPrincipalName, IPAddress, Country, ResultType\n| order by Timestamp desc"
+        },
+        {
+          "label": "File drops in Temp",
+          "query": "DeviceFileEvents\n| where FolderPath contains \"Temp\"\n| project Timestamp, DeviceName, FileName, FolderPath, SHA256"
+        },
+        {
+          "label": "Phishing Emails",
+          "query": "EmailEvents\n| where AuthenticationDetails contains \"fail\"\n| project Timestamp, SenderFromAddress, RecipientEmailAddress, Subject, DeliveryAction"
+        },
+        {
+          "label": "Network Logons",
+          "query": "DeviceLogonEvents\n| where LogonType == \"Network\" and Protocol == \"NTLM\"\n| project Timestamp, DeviceName, AccountName, RemoteIP, RemoteDeviceName"
+        }
       ],
       "challenges": [
         {
@@ -39,7 +74,9 @@
           "question_ar": "إيه اسم الجهاز (مش جهاز IT) اللي شغّل أمر PowerShell مخفي (`-w hidden`) من `explorer.exe`؟",
           "hint_en": "Query `DeviceProcessEvents` filtering `InitiatingProcessFileName =~ \"explorer.exe\"` and `ProcessCommandLine has \"hidden\"`.",
           "hint_ar": "فلتر `DeviceProcessEvents` على `explorer.exe` كـ parent و كلمة `hidden` في `ProcessCommandLine`.",
-          "answers": ["ws-fin-014"],
+          "answers": [
+            "ws-fin-014"
+          ],
           "placeholder": "e.g. WS-XXX-000",
           "solutionQuery": "DeviceProcessEvents\n| where InitiatingProcessFileName =~ \"explorer.exe\"\n| where FileName =~ \"powershell.exe\" and ProcessCommandLine has \"hidden\"\n| project Timestamp, DeviceName, AccountName, ProcessCommandLine",
           "explain_en": "WS-FIN-014 (user sara.hassan) launched a hidden PowerShell command fetching a script from an external host. WS-IT-007 ran a benign PatchCheck.ps1 script without hidden flags.",
@@ -53,7 +90,9 @@
           "question_ar": "إيه الـ Public `RemoteIP` اللي اتصلت بيه `powershell.exe` فوراً بعد التشغيل؟",
           "hint_en": "Search `DeviceNetworkEvents` where `InitiatingProcessFileName =~ \"powershell.exe\"`.",
           "hint_ar": "ابحث في `DeviceNetworkEvents` حيث `InitiatingProcessFileName =~ \"powershell.exe\"`.",
-          "answers": ["203.0.113.77"],
+          "answers": [
+            "203.0.113.77"
+          ],
           "placeholder": "e.g. 203.0.113.x",
           "solutionQuery": "DeviceNetworkEvents\n| where InitiatingProcessFileName =~ \"powershell.exe\"\n| project Timestamp, DeviceName, RemoteIP, RemotePort, RemoteUrl",
           "explain_en": "At 09:42:22Z PowerShell reached `203.0.113.77:443` (`verify-docs.example.invalid/stage/check.ps1`) to pull down the staged script.",
@@ -67,7 +106,9 @@
           "question_ar": "إيه اسم الملف بالظبط اللي نزلته `powershell.exe` جوه فولدر `Temp` عند `sara.hassan`؟",
           "hint_en": "Query `DeviceFileEvents` filtering `DeviceName == \"WS-FIN-014\"` and `FolderPath contains \"Temp\"`.",
           "hint_ar": "دور في `DeviceFileEvents` على `WS-FIN-014` و `FolderPath contains \"Temp\"`.",
-          "answers": ["inv_helper.ps1"],
+          "answers": [
+            "inv_helper.ps1"
+          ],
           "placeholder": "e.g. script.ps1",
           "solutionQuery": "DeviceFileEvents\n| where DeviceName == \"WS-FIN-014\" and FolderPath contains \"Temp\"\n| project Timestamp, FileName, FolderPath, InitiatingProcessFileName, SHA256",
           "explain_en": "`inv_helper.ps1` was dropped at 09:42:25Z and immediately reused by both persistence mechanisms.",
@@ -81,7 +122,10 @@
           "question_ar": "إيه اسم الـ Scheduled Task اللي اتعملت بـ `schtasks.exe /create` على `WS-FIN-014`؟",
           "hint_en": "Filter `DeviceProcessEvents` where `FileName =~ \"schtasks.exe\"`.",
           "hint_ar": "فلتر `DeviceProcessEvents` على `FileName =~ \"schtasks.exe\"`.",
-          "answers": ["financesyncupdate", "\\financesyncupdate"],
+          "answers": [
+            "financesyncupdate",
+            "\\financesyncupdate"
+          ],
           "placeholder": "e.g. MyTaskName",
           "solutionQuery": "DeviceProcessEvents\n| where FileName =~ \"schtasks.exe\"\n| project Timestamp, DeviceName, AccountName, ProcessCommandLine",
           "explain_en": "`\\FinanceSyncUpdate` runs every 30 minutes executing the hidden `inv_helper.ps1` script from Temp.",
@@ -95,7 +139,9 @@
           "question_ar": "كام أداة استطلاع مختلفة (`whoami`, `nltest`, `net`, `dsquery`) شغّلتها `powershell.exe` على `WS-FIN-014`؟",
           "hint_en": "Use `summarize DistinctTools = dcount(FileName) by DeviceName`.",
           "hint_ar": "استخدم `summarize DistinctTools = dcount(FileName) by DeviceName`.",
-          "answers": ["4"],
+          "answers": [
+            "4"
+          ],
           "placeholder": "number",
           "solutionQuery": "DeviceProcessEvents\n| where DeviceName == \"WS-FIN-014\"\n| where FileName in~ (\"whoami.exe\", \"nltest.exe\", \"net.exe\", \"dsquery.exe\")\n| summarize DistinctTools = dcount(FileName), Tools = make_set(FileName) by DeviceName",
           "explain_en": "Four distinct discovery tools executed within 23 seconds (09:44:02Z–09:44:25Z), far above normal user behavior.",
@@ -109,7 +155,10 @@
           "question_ar": "إيه اسم الأداة اللي اتستخدمت بعد `7z.exe` عشان ترفع ملف `fin_q4_bundle.7z` لبرة؟",
           "hint_en": "Check `DeviceProcessEvents` on `WS-FIN-014` for `rclone.exe`, `winscp.exe`, or `7z.exe`.",
           "hint_ar": "دور في `DeviceProcessEvents` على `WS-FIN-014` عن `rclone.exe` أو `7z.exe`.",
-          "answers": ["rclone.exe", "rclone"],
+          "answers": [
+            "rclone.exe",
+            "rclone"
+          ],
           "placeholder": "e.g. tool.exe",
           "solutionQuery": "DeviceProcessEvents\n| where DeviceName == \"WS-FIN-014\" and FileName in~ (\"7z.exe\", \"rclone.exe\", \"winscp.exe\", \"filezilla.exe\")\n| project Timestamp, FileName, ProcessCommandLine\n| order by Timestamp asc",
           "explain_en": "`7z.exe` staged payroll data into `C:\\Users\\Public\\fin_q4_bundle.7z`, and `rclone.exe` pushed it to `drop-box.example.invalid` (`203.0.113.91`) 70 seconds later.",
@@ -123,7 +172,10 @@
           "question_ar": "إيه كود الدولة (حرفين) اللي طلعت منه 6 محاولات MFA فاشلة (`500121`) وبعدها دخول ناجح لـ `sara.hassan`؟",
           "hint_en": "Query `SigninLogs` where `Country != \"EG\"` and summarize by `Country, IPAddress`.",
           "hint_ar": "ابحث في `SigninLogs` حيث `Country != \"EG\"` واعمل `summarize` بـ `Country` و `IPAddress`.",
-          "answers": ["de", "germany"],
+          "answers": [
+            "de",
+            "germany"
+          ],
           "placeholder": "e.g. US",
           "solutionQuery": "SigninLogs\n| where UserPrincipalName contains \"sara.hassan\" and Country != \"EG\"\n| summarize Total = count(), Codes = make_set(ResultType) by IPAddress, Country, UserPrincipalName",
           "explain_en": "IP `203.0.113.150` in Germany (`DE`) bombarded `sara.hassan` with 6 MFA prompts (`500121`) before succeeding (`0`) at 09:52:45Z — classic MFA Push Fatigue.",
@@ -137,7 +189,10 @@
           "question_ar": "إيه اسم التطبيق الخارجي (`TargetResource`) اللي اخد موافقة OAuth في `AuditLogs`؟",
           "hint_en": "Query `AuditLogs` where `OperationName == \"Consent to application\"`.",
           "hint_ar": "ابحث في `AuditLogs` حيث `OperationName == \"Consent to application\"`.",
-          "answers": ["docssyncpro-external", "docssyncpro"],
+          "answers": [
+            "docssyncpro-external",
+            "docssyncpro"
+          ],
           "placeholder": "e.g. EvilApp",
           "solutionQuery": "AuditLogs\n| where OperationName == \"Consent to application\"\n| project Timestamp, Actor, ActorIP, TargetResource, Details",
           "explain_en": "`DocsSyncPro-External` obtained `Mail.Read`, `Files.ReadWrite.All`, and `offline_access` — meaning resetting `sara.hassan`'s password alone would NOT stop the attacker!",
@@ -151,7 +206,10 @@
           "question_ar": "مين اليوزر التاني (غير `sara.hassan`) اللي سجل دخول من بره مصر (`AE`) من متصفح Windows Edge طبيعي؟",
           "hint_en": "Query `SigninLogs` where `Country != \"EG\"` and check `UserPrincipalName` and `UserAgent`.",
           "hint_ar": "ابحث في `SigninLogs` حيث `Country != \"EG\"` وقارن الـ `UserAgent` و `UserPrincipalName`.",
-          "answers": ["omar.adel", "omar.adel@corp.example.invalid"],
+          "answers": [
+            "omar.adel",
+            "omar.adel@corp.example.invalid"
+          ],
           "placeholder": "e.g. user.name",
           "solutionQuery": "SigninLogs\n| where Country == \"AE\"\n| project Timestamp, UserPrincipalName, IPAddress, Country, UserAgent",
           "explain_en": "`omar.adel` signed in from `AE` on the same managed Windows Edge User-Agent seen in Egypt — a classic benign traveler decoy! Always compare User-Agent and device context before escalating.",
@@ -165,11 +223,77 @@
           "question_ar": "إيه الإيميل الخارجي الموجود بعد `ForwardTo:` في حدث `New-InboxRule` جوه `CloudAppEvents`؟",
           "hint_en": "Filter `CloudAppEvents` where `ActionType == \"New-InboxRule\"`.",
           "hint_ar": "فلتر `CloudAppEvents` حيث `ActionType == \"New-InboxRule\"`.",
-          "answers": ["billing-audit@ext-mail.example.invalid"],
+          "answers": [
+            "billing-audit@ext-mail.example.invalid"
+          ],
           "placeholder": "email@domain",
           "solutionQuery": "CloudAppEvents\n| where ActionType == \"New-InboxRule\"\n| project Timestamp, AccountId, IPAddress, CountryCode, Target",
           "explain_en": "Rule `ArchiveInvoices` forwards sensitive invoices to `billing-audit@ext-mail.example.invalid` and hides messages under `RSS Subscriptions`.",
           "explain_ar": "قاعدة `ArchiveInvoices` بتحوّل الفواتير لإيميل خارجي `billing-audit@ext-mail.example.invalid` وتخبي الرسايل في `RSS Subscriptions`."
+        },
+        {
+          "id": "mde-11",
+          "tactic": "initial-access",
+          "title": "Identify the ClickFix phishing sender",
+          "question_en": "Which `SenderFromAddress` delivered an email with `SPF=fail; DKIM=none; DMARC=fail` and `DeliveryAction == \"Delivered\"` in `EmailEvents`?",
+          "question_ar": "إيه الـ `SenderFromAddress` اللي وصل إيميله للـ Inbox رغم إن `SPF=fail` و `DMARC=fail` في `EmailEvents`؟",
+          "hint_en": "Filter `EmailEvents` where `DeliveryAction == \"Delivered\"` and `AuthenticationDetails contains \"DMARC=fail\"`.",
+          "hint_ar": "فلتر `EmailEvents` حيث `DeliveryAction == \"Delivered\"` و `DMARC=fail`.",
+          "answers": [
+            "docs-verify@notice-mail.example.invalid"
+          ],
+          "placeholder": "sender@domain.example.invalid",
+          "solutionQuery": "EmailEvents\n| where DeliveryAction == \"Delivered\" and AuthenticationDetails contains \"DMARC=fail\"\n| project Timestamp, SenderFromAddress, RecipientEmailAddress, Subject, AuthenticationDetails",
+          "explain_en": "`docs-verify@notice-mail.example.invalid` bypassed delivery filtering with failing SPF/DKIM/DMARC, delivering the ClickFix lure directly to the inbox.",
+          "explain_ar": "الإيميل `docs-verify@notice-mail.example.invalid` عدّى للـ Inbox رغم فشل كل فحوصات SPF/DKIM/DMARC."
+        },
+        {
+          "id": "mde-12",
+          "tactic": "initial-access",
+          "title": "Scope how many mailboxes received the lure",
+          "question_en": "How many distinct recipients (`RecipientEmailAddress`) received the phishing email from `docs-verify@notice-mail.example.invalid`?",
+          "question_ar": "كام مستخدم مختلف استقبل إيميل التصيد من `docs-verify@notice-mail.example.invalid`؟",
+          "hint_en": "Use `summarize Victims = dcount(RecipientEmailAddress)` on `EmailEvents`.",
+          "hint_ar": "استخدم `summarize Victims = dcount(RecipientEmailAddress)` في `EmailEvents`.",
+          "answers": [
+            "3"
+          ],
+          "placeholder": "number",
+          "solutionQuery": "EmailEvents\n| where SenderFromAddress == \"docs-verify@notice-mail.example.invalid\"\n| summarize Victims = dcount(RecipientEmailAddress), List = make_set(RecipientEmailAddress)",
+          "explain_en": "3 users received the same `NetworkMessageId` lure: `sara.hassan`, `omar.adel`, and `nadia.kamal` — all require purge + verification.",
+          "explain_ar": "3 مستخدمين استقبلوا نفس الحملة: `sara.hassan` و `omar.adel` و `nadia.kamal`."
+        },
+        {
+          "id": "mde-13",
+          "tactic": "lateral-movement",
+          "title": "Spot the lateral NTLM logon from WS-FIN-014",
+          "question_en": "In `DeviceLogonEvents`, which server accepted `NTLM` `Network` logons from `10.10.20.44` (`WS-FIN-014`) using `sara.hassan`?",
+          "question_ar": "في `DeviceLogonEvents`، أنهي سيرفر قبل دخول `NTLM` `Network` من `10.10.20.44` (`WS-FIN-014`) بحساب `sara.hassan`؟",
+          "hint_en": "Filter `DeviceLogonEvents` where `RemoteIP == \"10.10.20.44\"` and `Protocol == \"NTLM\"`.",
+          "hint_ar": "فلتر `DeviceLogonEvents` على `RemoteIP == \"10.10.20.44\"` و `Protocol == \"NTLM\"`.",
+          "answers": [
+            "srv-file-01"
+          ],
+          "placeholder": "SRV-XXXX-00",
+          "solutionQuery": "DeviceLogonEvents\n| where RemoteIP == \"10.10.20.44\" and Protocol == \"NTLM\"\n| project Timestamp, DeviceName, AccountName, LogonType, Protocol, RemoteDeviceName",
+          "explain_en": "`WS-FIN-014` authenticated twice over NTLM to `SRV-FILE-01` at 09:46Z — matching the staging timeline.",
+          "explain_ar": "حساب `sara.hassan` دخل مرتين بـ NTLM على `SRV-FILE-01` الساعة 09:46Z."
+        },
+        {
+          "id": "mde-14",
+          "tactic": "persistence",
+          "title": "Identify the Run Key persistence value name",
+          "question_en": "Which `RegistryValueName` on `WS-FIN-014` launches `inv_helper.ps1` via `CurrentVersion\\Run`?",
+          "question_ar": "إيه اسم الـ `RegistryValueName` على `WS-FIN-014` اللي بيشغّل `inv_helper.ps1` من `CurrentVersion\\Run`؟",
+          "hint_en": "Query `DeviceRegistryEvents` where `DeviceName == \"WS-FIN-014\"` and `RegistryValueData contains \"inv_helper\"`.",
+          "hint_ar": "ابحث في `DeviceRegistryEvents` عن `inv_helper` على `WS-FIN-014`.",
+          "answers": [
+            "financesynchelper"
+          ],
+          "placeholder": "ValueName",
+          "solutionQuery": "DeviceRegistryEvents\n| where DeviceName == \"WS-FIN-014\" and RegistryValueData contains \"inv_helper\"\n| project Timestamp, DeviceName, RegistryKey, RegistryValueName, RegistryValueData",
+          "explain_en": "`FinanceSyncHelper` runs hidden PowerShell pointing to `inv_helper.ps1` on user logon alongside the `\\FinanceSyncUpdate` scheduled task.",
+          "explain_ar": "`FinanceSyncHelper` بيشغّل `inv_helper.ps1` مخفي كل ما المستخدم يسجّل دخول."
         }
       ]
     },
@@ -180,13 +304,29 @@
       "difficulty": "Intermediate",
       "dataFile": "data/falcon_logs.json",
       "defaultQuery": "event_simpleName=ProcessRollup2 ParentBaseFileName=w3wp.exe\n| table _time, ComputerName, UserName, ParentBaseFileName, ImageFileName, CommandLine\n| sort - _time",
-      "briefing_en": "On 2026-12-27, CrowdStrike Falcon collected 500+ raw events across 8 endpoints including web and database servers. Trace an attack from password spraying and IIS webshell execution through scheduled-task persistence, LSASS credential access, lateral movement via sc.exe, C2 beaconing, and Security event log clearing.",
-      "briefing_ar": "يوم 2026-12-27 جمع CrowdStrike Falcon أكتر من 500 لوج من 8 أجهزة منهم سيرفرات ويب وداتابيز. مهمتك تتتبع الهجوم من أول الـ Password Spraying والـ IIS Webshell لحد الـ Scheduled Task والـ LSASS Access والـ Lateral Movement والـ C2 Beaconing ومسح Security Log.",
+      "briefing_en": "CrowdStrike Falcon collected 3,100+ raw events across 11 event schemas (including ServiceInstalled and DetectionSummaryEvent) on 8 endpoints. Trace the intrusion from password spraying and IIS webshell execution through scheduled task, Registry Run key, LSASS access, remote service lateral movement, C2 beaconing, and Security event log clearing.",
+      "briefing_ar": "أكثر من 3,100 حدث في CrowdStrike Falcon عبر 11 نوع حدث (منهم ServiceInstalled و DetectionSummaryEvent). تتبع الاختراق من أول Password Spraying و IIS Webshell لحد الـ Scheduled Task والـ Registry والـ LSASS والـ Remote Service والـ C2 Beaconing ومسح Security Log.",
       "environment": [
-        { "host": "SRV-WEB-02", "ip": "10.20.10.22", "role": "Public-facing IIS Web Server" },
-        { "host": "SRV-APP-04", "ip": "10.20.10.44", "role": "Internal Application Server" },
-        { "host": "SRV-DC-01", "ip": "10.20.1.10", "role": "Domain Controller" },
-        { "host": "SRV-SQL-02", "ip": "10.20.10.60", "role": "Database Server" }
+        {
+          "host": "SRV-WEB-02",
+          "ip": "10.20.10.22",
+          "role": "Public-facing IIS Web Server"
+        },
+        {
+          "host": "SRV-APP-04",
+          "ip": "10.20.10.44",
+          "role": "Internal Application Server"
+        },
+        {
+          "host": "SRV-DC-01",
+          "ip": "10.20.1.10",
+          "role": "Domain Controller"
+        },
+        {
+          "host": "SRV-SQL-02",
+          "ip": "10.20.10.60",
+          "role": "Database Server"
+        }
       ],
       "tables": [
         "ProcessRollup2",
@@ -197,12 +337,31 @@
         "RegGenericValueUpdate",
         "LsassHandleOpen",
         "UserLogonFailed",
-        "UserLogon"
+        "UserLogon",
+        "ServiceInstalled",
+        "DetectionSummaryEvent"
       ],
       "quickQueries": [
-        { "label": "Events by Type", "query": "*\n| stats count as Events by event_simpleName\n| sort - Events" },
-        { "label": "All LSASS Handles", "query": "event_simpleName=LsassHandleOpen\n| table _time, ComputerName, SourceProcessName, CommandLine" },
-        { "label": "Outbound Non-Private", "query": "event_simpleName=NetworkConnectIP4\n| where NOT cidrmatch(\"10.0.0.0/8\", RemoteAddressIP4)\n| stats count as ConnCount by ComputerName, RemoteAddressIP4, RemotePort\n| sort - ConnCount" }
+        {
+          "label": "Events by Type",
+          "query": "*\n| stats count as Events by event_simpleName\n| sort - Events"
+        },
+        {
+          "label": "All LSASS Handles",
+          "query": "event_simpleName=LsassHandleOpen\n| table _time, ComputerName, SourceProcessName, CommandLine"
+        },
+        {
+          "label": "Outbound Non-Private",
+          "query": "event_simpleName=NetworkConnectIP4\n| where NOT cidrmatch(\"10.0.0.0/8\", RemoteAddressIP4)\n| stats count as ConnCount by ComputerName, RemoteAddressIP4, RemotePort\n| sort - ConnCount"
+        },
+        {
+          "label": "High Detections",
+          "query": "event_simpleName=DetectionSummaryEvent\n| where SeverityName IN (\"High\", \"Critical\")\n| table _time, ComputerName, SeverityName, DetectName, FileName, PatternDispositionDescription"
+        },
+        {
+          "label": "New Services",
+          "query": "event_simpleName=ServiceInstalled\n| where UserName!=\"SYSTEM\"\n| table _time, ComputerName, UserName, ServiceDisplayName, ServiceImagePath"
+        }
       ],
       "challenges": [
         {
@@ -213,7 +372,9 @@
           "question_ar": "إيه الـ External IP اللي فشل 10 مرات (`UserLogonFailed`) وبعدها نجح في الدخول (`UserLogon`)؟",
           "hint_en": "Use `event_simpleName IN (UserLogonFailed, UserLogon) | stats count(eval(Result=\"failure\")) as Fails count(eval(Result=\"success\")) as Ok by RemoteAddressIP4`.",
           "hint_ar": "اعمل `stats` على `UserLogonFailed` و `UserLogon` متجمعين بـ `RemoteAddressIP4`.",
-          "answers": ["192.0.2.88"],
+          "answers": [
+            "192.0.2.88"
+          ],
           "placeholder": "e.g. 192.0.2.x",
           "solutionQuery": "event_simpleName IN (UserLogonFailed, UserLogon)\n| stats count(eval(Result=\"failure\")) as Fails dc(eval(if(Result=\"failure\", UserName, null()))) as FailedUsers values(eval(if(Result=\"success\", UserName, null()))) as SucceededUsers by RemoteAddressIP4\n| where Fails >= 5\n| sort - Fails",
           "explain_en": "`192.0.2.88` sprayed 10 employee accounts (`emp01`–`emp10`) and successfully authenticated as `svc_app` at 11:08:40Z.",
@@ -227,7 +388,9 @@
           "question_ar": "إيه اسم السيرفر اللي `w3wp.exe` شغّلت فيه `cmd.exe`؟",
           "hint_en": "Run `event_simpleName=ProcessRollup2 ParentBaseFileName=w3wp.exe`.",
           "hint_ar": "شغّل `event_simpleName=ProcessRollup2 ParentBaseFileName=w3wp.exe`.",
-          "answers": ["srv-web-02"],
+          "answers": [
+            "srv-web-02"
+          ],
           "placeholder": "e.g. SRV-XXX-00",
           "solutionQuery": "event_simpleName=ProcessRollup2 ParentBaseFileName=w3wp.exe\n| table _time, ComputerName, UserName, ImageFileName, CommandLine",
           "explain_en": "`SRV-WEB-02` is the compromised IIS host where `w3wp.exe` spawned `cmd.exe` to download `svc_check.exe` into `C:\\Windows\\Temp`.",
@@ -241,7 +404,10 @@
           "question_ar": "إيه اسم الـ Scheduled Task الخبيثة اللي اتسجلت على `SRV-WEB-02`؟",
           "hint_en": "Query `event_simpleName=ScheduledTaskRegistered`.",
           "hint_ar": "ابحث في `event_simpleName=ScheduledTaskRegistered`.",
-          "answers": ["coreupdater", "\\coreupdater"],
+          "answers": [
+            "coreupdater",
+            "\\coreupdater"
+          ],
           "placeholder": "e.g. TaskName",
           "solutionQuery": "event_simpleName=ScheduledTaskRegistered\n| table _time, ComputerName, UserName, TaskName, TaskExecCommand",
           "explain_en": "`\\CoreUpdater` runs `C:\\Windows\\Temp\\svc_check.exe --daemon` for persistent execution.",
@@ -255,7 +421,10 @@
           "question_ar": "بعد ما تستبعد `CSFalconService.exe` و `MsMpEng.exe` و `svchost.exe`، أنهي `SourceProcessName` فتح handle على `lsass.exe`؟",
           "hint_en": "Filter `event_simpleName=LsassHandleOpen` with `where NOT match(SourceProcessName, ...)`.",
           "hint_ar": "فلتر `event_simpleName=LsassHandleOpen` واستبعد عمليات الحماية الطبيعية.",
-          "answers": ["svc_check.exe", "svc_check"],
+          "answers": [
+            "svc_check.exe",
+            "svc_check"
+          ],
           "placeholder": "e.g. malware.exe",
           "solutionQuery": "event_simpleName=LsassHandleOpen\n| where NOT match(SourceProcessName, \"(?i)^(CSFalconService|MsMpEng|svchost)\\.exe$\")\n| table _time, ComputerName, UserName, SourceProcessName, CommandLine",
           "explain_en": "`svc_check.exe` accessed `lsass.exe` and executed `comsvcs.dll` MiniDump arguments on `SRV-WEB-02` at 11:16:08Z.",
@@ -269,7 +438,9 @@
           "question_ar": "إيه اسم السيرفر الداخلي اللي `sc.exe` استهدفته لما عملت الخدمة `IronSync`؟",
           "hint_en": "Search `event_simpleName=ProcessRollup2 ImageFileName=\"*\\sc.exe\"`.",
           "hint_ar": "ابحث في `event_simpleName=ProcessRollup2 ImageFileName=\"*\\sc.exe\"`.",
-          "answers": ["srv-app-04"],
+          "answers": [
+            "srv-app-04"
+          ],
           "placeholder": "e.g. SRV-XXX-00",
           "solutionQuery": "event_simpleName=ProcessRollup2 ImageFileName=\"*\\\\sc.exe\"\n| table _time, ComputerName, UserName, CommandLine",
           "explain_en": "Using the compromised `svc_app` account, the attacker pivoted from `SRV-WEB-02` to `SRV-APP-04` via remote `sc.exe` service creation over `ADMIN$`.",
@@ -283,7 +454,9 @@
           "question_ar": "إيه الـ Public IP اللي استقبل 24 اتصال دوري من `SRV-WEB-02` على بورت غير قياسي؟",
           "hint_en": "Filter `NetworkConnectIP4`, exclude `10.0.0.0/8` with `cidrmatch`, and `stats count by ComputerName, RemoteAddressIP4, RemotePort`.",
           "hint_ar": "فلتر `NetworkConnectIP4` واستبعد الشبكة الداخلية بـ `cidrmatch` واعمِل `stats count`.",
-          "answers": ["203.0.113.55"],
+          "answers": [
+            "203.0.113.55"
+          ],
           "placeholder": "e.g. 203.0.113.x",
           "solutionQuery": "event_simpleName=NetworkConnectIP4\n| where NOT cidrmatch(\"10.0.0.0/8\", RemoteAddressIP4)\n| eventstats dc(ComputerName) as HostCount by RemoteAddressIP4\n| where HostCount <= 2\n| stats count as ConnCount values(ContextBaseFileName) as Procs by ComputerName, RemoteAddressIP4, RemotePort, HostCount\n| where ConnCount >= 15\n| sort - ConnCount",
           "explain_en": "`svc_check.exe` beaconed 24 times (every ~60 seconds) to `203.0.113.55:8443` — classic rare-destination C2 beaconing.",
@@ -297,7 +470,9 @@
           "question_ar": "على أنهي سيرفر اشتغلت `wevtutil.exe` عشان تمسح `Security` event log؟",
           "hint_en": "Query `event_simpleName=ProcessRollup2 ImageFileName=\"*\\wevtutil.exe\"`.",
           "hint_ar": "ابحث في `event_simpleName=ProcessRollup2 ImageFileName=\"*\\wevtutil.exe\"`.",
-          "answers": ["srv-app-04"],
+          "answers": [
+            "srv-app-04"
+          ],
           "placeholder": "e.g. SRV-XXX-00",
           "solutionQuery": "event_simpleName=ProcessRollup2 ImageFileName=\"*\\\\wevtutil.exe\"\n| table _time, ComputerName, UserName, ParentBaseFileName, CommandLine",
           "explain_en": "At 11:22:11Z, `wevtutil.exe cl Security` executed on `SRV-APP-04` to hide lateral-movement tracks.",
@@ -311,7 +486,10 @@
           "question_ar": "إيه أول 12 حرف من `SHA256HashData` بتاع ملف `svc_check.exe` في `FileWritten`؟",
           "hint_en": "Query `event_simpleName=FileWritten` where `match(TargetFileName, \"svc_check\")`.",
           "hint_ar": "ابحث في `event_simpleName=FileWritten` عن `svc_check`.",
-          "answers": ["98799f05e93f", "98799f05e93f821a3c85edf6a17e05305c344ba79de81248595dcd661f76dc54"],
+          "answers": [
+            "98799f05e93f",
+            "98799f05e93f821a3c85edf6a17e05305c344ba79de81248595dcd661f76dc54"
+          ],
           "placeholder": "12-char hash prefix",
           "solutionQuery": "event_simpleName=FileWritten\n| where match(TargetFileName, \"(?i)svc_check\")\n| table _time, ComputerName, ContextBaseFileName, TargetFileName, SHA256HashData",
           "explain_en": "The hash prefix is `98799f05e93f` — ready to block via IOC prevention and hunt fleet-wide across all endpoints.",
@@ -325,7 +503,9 @@
           "question_ar": "إيه اسم الـ `RegValueName` المشبوه اللي اتكتب تحت `CurrentVersion\\Run` على `SRV-APP-04`؟",
           "hint_en": "Filter `event_simpleName=RegGenericValueUpdate ComputerName=SRV-APP-04`.",
           "hint_ar": "فلتر `event_simpleName=RegGenericValueUpdate ComputerName=SRV-APP-04`.",
-          "answers": ["ironvaultagent"],
+          "answers": [
+            "ironvaultagent"
+          ],
           "placeholder": "e.g. ValueName",
           "solutionQuery": "event_simpleName=RegGenericValueUpdate\n| where match(RegStringValue, \"(?i)Temp|svc_check\")\n| table _time, ComputerName, UserName, RegValueName, RegStringValue",
           "explain_en": "`IronVaultAgent` points directly to `C:\\Windows\\Temp\\svc_check.exe --daemon` for persistent startup on `SRV-APP-04`.",
@@ -339,11 +519,78 @@
           "question_ar": "إيه الـ `DomainName` اللي استعلمت عنه `powershell.exe` على `SRV-WEB-02` في `DnsRequest`؟",
           "hint_en": "Filter `event_simpleName=DnsRequest ContextBaseFileName=powershell.exe`.",
           "hint_ar": "فلتر `event_simpleName=DnsRequest ContextBaseFileName=powershell.exe`.",
-          "answers": ["vault-cdn.example.invalid"],
+          "answers": [
+            "vault-cdn.example.invalid"
+          ],
           "placeholder": "e.g. evil.example.invalid",
           "solutionQuery": "event_simpleName=DnsRequest ContextBaseFileName=powershell.exe\n| table _time, ComputerName, UserName, ContextBaseFileName, DomainName",
           "explain_en": "`vault-cdn.example.invalid` was resolved at 11:12:08Z immediately before `svc_check.exe` landed in `C:\\Windows\\Temp`.",
           "explain_ar": "الدومين `vault-cdn.example.invalid` اتحل الساعة 11:12:08Z قبل نزول `svc_check.exe` فوراً."
+        },
+        {
+          "id": "cs-11",
+          "tactic": "lateral-movement",
+          "title": "Spot the unauthorized service installed on SRV-APP-04",
+          "question_en": "In `ServiceInstalled`, excluding `UserName=\"SYSTEM\"`, what `ServiceDisplayName` was installed on `SRV-APP-04`?",
+          "question_ar": "في `ServiceInstalled` وبعد استبعاد `SYSTEM`، إيه اسم `ServiceDisplayName` اللي اتثبتت على `SRV-APP-04`؟",
+          "hint_en": "Run `event_simpleName=ServiceInstalled UserName!=SYSTEM`.",
+          "hint_ar": "شغّل `event_simpleName=ServiceInstalled UserName!=SYSTEM`.",
+          "answers": [
+            "ironsync"
+          ],
+          "placeholder": "ServiceName",
+          "solutionQuery": "event_simpleName=ServiceInstalled\n| where UserName!=\"SYSTEM\"\n| table _time, ComputerName, UserName, ServiceDisplayName, ServiceImagePath, ServiceStartType",
+          "explain_en": "`IronSync` points to `C:\\Windows\\Temp\\svc_check.exe --daemon` — confirming remote `sc.exe` deployment landed on `SRV-APP-04`.",
+          "explain_ar": "الخدمة `IronSync` بتأكد إن نشر `svc_check.exe` عبر `sc.exe` نجح فعلاً على `SRV-APP-04`."
+        },
+        {
+          "id": "cs-12",
+          "tactic": "credential-access",
+          "title": "Verify whether Falcon blocked or detected svc_check.exe",
+          "question_en": "In `DetectionSummaryEvent` for `svc_check.exe`, was the process killed/blocked or `Detect-Only`?",
+          "question_ar": "في `DetectionSummaryEvent` بتاعة `svc_check.exe`، هل العملية اتعملها Block ولا كانت `Detect-Only`؟",
+          "hint_en": "Filter `event_simpleName=DetectionSummaryEvent FileName=svc_check.exe` and inspect `PatternDispositionDescription`.",
+          "hint_ar": "فلتر `DetectionSummaryEvent` على `svc_check.exe` وراجع `PatternDispositionDescription`.",
+          "answers": [
+            "detect-only",
+            "not killed"
+          ],
+          "placeholder": "e.g. Detect-Only",
+          "solutionQuery": "event_simpleName=DetectionSummaryEvent FileName=svc_check.exe\n| table _time, ComputerName, SeverityName, DetectName, PatternDispositionDescription",
+          "explain_en": "`Detect-Only (process NOT killed by policy)` — a critical triage finding meaning containment and live remediation are still required!",
+          "explain_ar": "الحدث كان `Detect-Only` وماتمنعش! ده معناه لازم تعمل Contain للجهاز فورًا."
+        },
+        {
+          "id": "cs-13",
+          "tactic": "initial-access",
+          "title": "Identify the compromised account after the password spray",
+          "question_en": "Which `UserName` succeeded in `UserLogon` from the spraying IP `192.0.2.88`?",
+          "question_ar": "إيه الـ `UserName` اللي نجح يدخل في `UserLogon` من نفس IP الـ Password Spray (`192.0.2.88`)؟",
+          "hint_en": "Query `event_simpleName=UserLogon RemoteAddressIP4=192.0.2.88`.",
+          "hint_ar": "ابحث في `event_simpleName=UserLogon RemoteAddressIP4=192.0.2.88`.",
+          "answers": [
+            "svc_app"
+          ],
+          "placeholder": "username",
+          "solutionQuery": "event_simpleName=UserLogon RemoteAddressIP4=192.0.2.88\n| table _time, ComputerName, UserName, LogonType, AuthenticationPackage, Result",
+          "explain_en": "`svc_app` was compromised after 10 failed sprays across `emp01`–`emp10` and later reused for lateral movement to `SRV-APP-04`.",
+          "explain_ar": "الحساب `svc_app` اتخترق بعد 10 محاولات فاشلة واتستخدم للتحرك الجانبي."
+        },
+        {
+          "id": "cs-14",
+          "tactic": "defense-evasion",
+          "title": "Confirm the DetectionSummaryEvent severity for log clearing",
+          "question_en": "What `SeverityName` was assigned to `wevtutil.exe` in `DetectionSummaryEvent` on `SRV-APP-04`?",
+          "question_ar": "إيه الـ `SeverityName` اللي اتسجل لـ `wevtutil.exe` في `DetectionSummaryEvent` على `SRV-APP-04`؟",
+          "hint_en": "Filter `event_simpleName=DetectionSummaryEvent FileName=wevtutil.exe`.",
+          "hint_ar": "فلتر `DetectionSummaryEvent` على `wevtutil.exe`.",
+          "answers": [
+            "high"
+          ],
+          "placeholder": "e.g. High / Critical",
+          "solutionQuery": "event_simpleName=DetectionSummaryEvent FileName=wevtutil.exe\n| table _time, ComputerName, SeverityName, DetectName, CommandLine, PatternDispositionDescription",
+          "explain_en": "Falcon flagged the `T1070.001` Security log clearing as `High` severity, also in `Detect-Only` mode.",
+          "explain_ar": "اتصنف مسح الـ Security Log كـ `High` (تقنية `T1070.001`)."
         }
       ]
     },
@@ -355,14 +602,34 @@
       "difficulty": "Expert / Hard",
       "dataFile": "data/web_logs.json",
       "defaultQuery": "// Start by comparing WAF actions — don't get fooled by blocked scanner noise!\nWafLogs\n| summarize Hits = count(), Actions = make_set(Action) by CveRef, ClientIP\n| order by Hits desc",
-      "briefing_en": "EXPERT MULTI-LAYER INCIDENT (4,823 raw events across 7 tables): Public e-commerce server SRV-ECOM-WEB01 sits behind WAF-EDGE-01 and FW-DMZ-01. Expect 4 realistic decoys: Nikto scanner, Nuclei CVE scanner, internal uptime monitor, AND a legitimate 220 MB DevOps DR backup! Trace the monitor-mode CVE bypass, attacker IP rotation, Base64-encoded staging command, 3-hop internal pivot (Web -> Jump -> DB), chunked 455 MB exfiltration, and DNS TXT tunneling.",
-      "briefing_ar": "حادثة متقدمة صعبة (4,823 لوج خام عبر 7 جداول): سيرفر التجارة الإلكترونية SRV-ECOM-WEB01 ورا WAF-EDGE-01 و FW-DMZ-01. فيه 4 فخوخ واقعية: سكنر Nikto، سكنر Nuclei، مراقب داخلي، وكمان Backup شرعي حجمه 220 ميجا! لازم تفرّق الحقيقة عن الفخوخ، وتفك Base64، وتتتبع القفز عبر 3 سيرفرات (Web → Jump → DB) وتسريب مقسّم (12 دفعة = 455 ميجا) و DNS Tunneling.",
+      "briefing_en": "EXPERT MULTI-LAYER INCIDENT (7,200+ raw events across 10 tables: WafLogs, WebServerLogs, FirewallLogs, DnsLogs, ProxyLogs, DatabaseAuditLogs, CloudStorageLogs, AuthLogs, DeviceProcessEvents, DeviceFileEvents). Expect realistic enterprise noise & 4 decoys (Nikto, Nuclei, uptime monitor, legitimate 220 MB DR backup). Trace WAF monitor-mode bypass, IP rotation, Base64 decoding, proxy staging, SQL auth brute force & PII bulk read, 3-hop pivot, S3 bucket enumeration & exfiltration, chunked firewall egress, and DNS TXT tunneling!",
+      "briefing_ar": "حادثة متقدمة صعبة (أكتر من 7,200 لوج خام عبر 10 جداول تشمل ProxyLogs و DatabaseAuditLogs و CloudStorageLogs!). فيها 4 فخوخ واقعية + هجوم متعدد المراحل: تخطي WAF على وضع monitor، تبديل IP، فك Base64، تحميل أداة عبر Proxy، سحب بيانات DB ضخمة، رفع على Cloud Storage، تسريب مقسّم (455 ميجا)، و DNS TXT Tunneling.",
       "environment": [
-        { "host": "SRV-ECOM-WEB01", "ip": "10.30.10.15", "role": "Public IIS Web Server" },
-        { "host": "SRV-JUMP-02", "ip": "10.30.1.52", "role": "Internal Admin Jump Host" },
-        { "host": "SRV-ECOM-DB01", "ip": "10.30.10.50", "role": "Internal SQL Server (1433)" },
-        { "host": "WS-DEVOPS-01", "ip": "10.30.20.88", "role": "CI/CD & DR Backup Host (Legit)" },
-        { "host": "WAF-EDGE-01", "ip": "Edge", "role": "Web Application Firewall" }
+        {
+          "host": "SRV-ECOM-WEB01",
+          "ip": "10.30.10.15",
+          "role": "Public IIS Web Server"
+        },
+        {
+          "host": "SRV-JUMP-02",
+          "ip": "10.30.1.52",
+          "role": "Internal Admin Jump Host"
+        },
+        {
+          "host": "SRV-ECOM-DB01",
+          "ip": "10.30.10.50",
+          "role": "Internal SQL Server (1433)"
+        },
+        {
+          "host": "WS-DEVOPS-01",
+          "ip": "10.30.20.88",
+          "role": "CI/CD & DR Backup Host (Legit)"
+        },
+        {
+          "host": "WAF-EDGE-01",
+          "ip": "Edge",
+          "role": "Web Application Firewall"
+        }
       ],
       "tables": [
         "WafLogs",
@@ -371,12 +638,36 @@
         "DnsLogs",
         "DeviceProcessEvents",
         "DeviceFileEvents",
-        "AuthLogs"
+        "AuthLogs",
+        "ProxyLogs",
+        "DatabaseAuditLogs",
+        "CloudStorageLogs"
       ],
       "quickQueries": [
-        { "label": "WAF Summary", "query": "WafLogs\n| summarize Hits = count(), Actions = make_set(Action) by CveRef, ClientIP\n| order by Hits desc" },
-        { "label": "Sum Egress by Dest", "query": "FirewallLogs\n| summarize Flows = count(), TotalSent = sum(SentBytes) by SourceIP, DestinationIP, DestinationPort, PolicyName\n| order by TotalSent desc\n| take 10" },
-        { "label": "DNS TXT Queries", "query": "DnsLogs\n| where QueryType == \"TXT\"\n| take 20" }
+        {
+          "label": "WAF Summary",
+          "query": "WafLogs\n| summarize Hits = count(), Actions = make_set(Action) by CveRef, ClientIP\n| order by Hits desc"
+        },
+        {
+          "label": "Sum Egress by Dest",
+          "query": "FirewallLogs\n| summarize Flows = count(), TotalSent = sum(SentBytes) by SourceIP, DestinationIP, DestinationPort, PolicyName\n| order by TotalSent desc\n| take 10"
+        },
+        {
+          "label": "DNS TXT Queries",
+          "query": "DnsLogs\n| where QueryType == \"TXT\"\n| take 20"
+        },
+        {
+          "label": "Proxy Tunneled",
+          "query": "ProxyLogs\n| where Action == \"TCP_TUNNELED\"\n| project Timestamp, SourceHost, ClientIP, DestinationHost, UrlPath, UserAgent, ReceivedBytes"
+        },
+        {
+          "label": "DB Bulk Reads",
+          "query": "DatabaseAuditLogs\n| where RowsReturned > 1000\n| project Timestamp, AccountName, ClientHost, ObjectName, RowsReturned, DurationMs"
+        },
+        {
+          "label": "S3 Errors & Uploads",
+          "query": "CloudStorageLogs\n| where HttpStatus == 403 or Operation == \"PutObject\"\n| project Timestamp, BucketName, Operation, ObjectKey, AccountName, SourceIP, HttpStatus, BytesTransferred"
+        }
       ],
       "challenges": [
         {
@@ -387,7 +678,9 @@
           "question_ar": "إيه الـ `CveRef` اللي ظهر في `WafLogs` بـ `Action == \"allow_monitor\"` (مش محظور زي فخ Nuclei)؟",
           "hint_en": "Filter `WafLogs` where `Action != \"block\"`.",
           "hint_ar": "فلتر `WafLogs` حيث `Action != \"block\"`.",
-          "answers": ["cve-2025-24813"],
+          "answers": [
+            "cve-2025-24813"
+          ],
           "placeholder": "CVE-XXXX-XXXXX",
           "solutionQuery": "WafLogs\n| where Action != \"block\"\n| project Timestamp, Action, CveRef, ClientIP, UriPath, Signature",
           "explain_en": "While `198.51.100.201` (Nuclei) triggered 60 blocked alerts across 4 older CVEs, `CVE-2025-24813` was in **monitor-only** mode and allowed `203.0.113.210` straight through.",
@@ -401,7 +694,9 @@
           "question_ar": "بعد أول محاولة من `203.0.113.210`، إيه الـ `ClientIP` **التاني** اللي رفع ملف وأخد HTTP `201`؟",
           "hint_en": "Filter `WebServerLogs` where `Method == \"POST\"` and `StatusCode == 201`.",
           "hint_ar": "فلتر `WebServerLogs` حيث `Method == \"POST\"` و `StatusCode == 201`.",
-          "answers": ["203.0.113.219"],
+          "answers": [
+            "203.0.113.219"
+          ],
           "placeholder": "203.0.113.x",
           "solutionQuery": "WebServerLogs\n| where Method == \"POST\" and StatusCode == 201\n| project Timestamp, ClientIP, UriPath, UriQuery, ContentType, UserAgent",
           "explain_en": "Attackers frequently rotate IPs between exploitation and upload (`203.0.113.210` → `203.0.113.219`) to evade single-IP correlation rules — notice the matching Firefox Linux User-Agent!",
@@ -415,7 +710,9 @@
           "question_ar": "إيه اسم الملف غير الصوري اللي كتبته `w3wp.exe` جوه فولدر `uploads`؟",
           "hint_en": "Query `DeviceFileEvents` where `FolderPath contains \"uploads\"` and `FileName !contains \".jpg\"`.",
           "hint_ar": "ابحث في `DeviceFileEvents` عن ملف جوه `uploads` مش `.jpg`.",
-          "answers": ["cache_handler.aspx"],
+          "answers": [
+            "cache_handler.aspx"
+          ],
           "placeholder": "filename.aspx",
           "solutionQuery": "DeviceFileEvents\n| where FolderPath contains \"uploads\" and FileName contains \".aspx\"\n| project Timestamp, FileName, FolderPath, ContentType, FileSize, SHA256",
           "explain_en": "`cache_handler.aspx` bypassed media upload checks by claiming `ContentType: image/jpeg`.",
@@ -429,7 +726,9 @@
           "question_ar": "هات أمر PowerShell المشفّر (`-enc`) اللي طلع من `w3wp.exe` وفك تشفيره (UTF-16LE Base64) — إيه قيمة `FILE=` اللي جواه؟",
           "hint_en": "Run `DeviceProcessEvents | where InitiatingProcessFileName =~ \"w3wp.exe\" and ProcessCommandLine has \"-enc\"`, copy the Base64 string, and decode with PowerShell `[Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('...'))` or CyberChef.",
           "hint_ar": "اسحب الـ Base64 من `ProcessCommandLine` وفكّه بـ CyberChef أو PowerShell `FromBase64String` (UTF-16LE).",
-          "answers": ["metrics_agent.exe"],
+          "answers": [
+            "metrics_agent.exe"
+          ],
           "placeholder": "filename.exe",
           "solutionQuery": "DeviceProcessEvents\n| where InitiatingProcessFileName =~ \"w3wp.exe\" and ProcessCommandLine has \"-enc\"\n| project Timestamp, DeviceName, AccountName, ProcessCommandLine",
           "explain_en": "The UTF-16LE Base64 decodes to: `STAGE_HOST=telemetry-sync.example.invalid;FILE=metrics_agent.exe;TARGET=C:\\ProgramData\\SysCache`.",
@@ -443,7 +742,9 @@
           "question_ar": "إيه مسار الفولدر اللي اتعمله استثناء في Defender عبر `Add-MpPreference`؟",
           "hint_en": "Filter `DeviceProcessEvents` where `ProcessCommandLine has \"Add-MpPreference\"`.",
           "hint_ar": "فلتر `DeviceProcessEvents` حيث `ProcessCommandLine has \"Add-MpPreference\"`.",
-          "answers": ["c:\\programdata\\syscache"],
+          "answers": [
+            "c:\\programdata\\syscache"
+          ],
           "placeholder": "C:\\Path",
           "solutionQuery": "DeviceProcessEvents\n| where ProcessCommandLine has \"Add-MpPreference\"\n| project Timestamp, DeviceName, AccountName, ProcessCommandLine",
           "explain_en": "Excluding `C:\\ProgramData\\SysCache` hid both `metrics_agent.exe` and `cust_orders_q4.7z` from real-time AV.",
@@ -457,7 +758,9 @@
           "question_ar": "إيه اسم الـ Service اللي اتعملت بـ `sc.exe create` على `SRV-ECOM-WEB01`؟",
           "hint_en": "Filter `DeviceProcessEvents` where `FileName =~ \"sc.exe\"`.",
           "hint_ar": "فلتر `DeviceProcessEvents` حيث `FileName =~ \"sc.exe\"`.",
-          "answers": ["winmetricssync"],
+          "answers": [
+            "winmetricssync"
+          ],
           "placeholder": "ServiceName",
           "solutionQuery": "DeviceProcessEvents\n| where FileName =~ \"sc.exe\"\n| project Timestamp, DeviceName, AccountName, ProcessCommandLine",
           "explain_en": "`WinMetricsSync` starts `C:\\ProgramData\\SysCache\\metrics_agent.exe` automatically on boot.",
@@ -471,7 +774,9 @@
           "question_ar": "قبل الوصول لـ `SRV-ECOM-DB01`، أنهي جهاز داخلي قبل دخول `RDP` بـ `NTLM` من `10.30.10.15`؟",
           "hint_en": "Query `AuthLogs` where `SourceIP == \"10.30.10.15\"` and `LogonType == \"RDP\"`.",
           "hint_ar": "ابحث في `AuthLogs` حيث `SourceIP == \"10.30.10.15\"` و `LogonType == \"RDP\"`.",
-          "answers": ["srv-jump-02"],
+          "answers": [
+            "srv-jump-02"
+          ],
           "placeholder": "SRV-XXXX-00",
           "solutionQuery": "AuthLogs\n| where SourceIP == \"10.30.10.15\" and AuthPackage == \"NTLM\"\n| project Timestamp, DeviceName, AccountName, SourceIP, LogonType, AuthPackage, Result",
           "explain_en": "The attacker hopped **Web (`10.30.10.15`) → Jump Host (`SRV-JUMP-02` / `10.30.1.52`) → DB (`SRV-ECOM-DB01`)** using `svc_ecom_ops`.",
@@ -485,7 +790,9 @@
           "question_ar": "إيه الحساب اللي اتنفذ بيه الدخول الجانبي بـ `NTLM` لـ `SRV-JUMP-02` و `SRV-ECOM-DB01`؟",
           "hint_en": "Filter `AuthLogs` where `AuthPackage == \"NTLM\"`.",
           "hint_ar": "فلتر `AuthLogs` حيث `AuthPackage == \"NTLM\"`.",
-          "answers": ["svc_ecom_ops"],
+          "answers": [
+            "svc_ecom_ops"
+          ],
           "placeholder": "svc_name",
           "solutionQuery": "AuthLogs\n| where AuthPackage == \"NTLM\"\n| project Timestamp, DeviceName, AccountName, SourceIP, LogonType, Result",
           "explain_en": "`svc_ecom_ops` had excessive privileges allowing both RDP to the jump host and bulk SQL access.",
@@ -499,7 +806,9 @@
           "question_ar": "بعيداً عن `nightly.7z` الشرعي بتاع `devops.ci`، إيه اسم الأرشيف اللي عملته `metrics_agent.exe` عبر `7z.exe`؟",
           "hint_en": "Query `DeviceProcessEvents` where `FileName =~ \"7z.exe\"` and check `InitiatingProcessFileName`.",
           "hint_ar": "ابحث في `DeviceProcessEvents` حيث `FileName =~ \"7z.exe\"` وشوف العملية الأب.",
-          "answers": ["cust_orders_q4.7z"],
+          "answers": [
+            "cust_orders_q4.7z"
+          ],
           "placeholder": "archive.7z",
           "solutionQuery": "DeviceProcessEvents\n| where FileName =~ \"7z.exe\"\n| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName, ProcessCommandLine",
           "explain_en": "`WS-DEVOPS-01` (`devops.ci`) is a benign nightly backup decoy; `SRV-ECOM-WEB01` (`metrics_agent.exe`) created `cust_orders_q4.7z`.",
@@ -513,7 +822,9 @@
           "question_ar": "كام `ReceivedBytes` سحبهم `10.30.1.52` (`SRV-JUMP-02`) من `10.30.10.50:1433`؟",
           "hint_en": "Filter `FirewallLogs` where `SourceIP == \"10.30.1.52\"` and `DestinationPort == 1433` and `order by ReceivedBytes desc`.",
           "hint_ar": "فلتر `FirewallLogs` على `10.30.1.52` و بورت `1433` ورتّب تنازلي بـ `ReceivedBytes`.",
-          "answers": ["680200000"],
+          "answers": [
+            "680200000"
+          ],
           "placeholder": "exact integer",
           "solutionQuery": "FirewallLogs\n| where SourceIP == \"10.30.1.52\" and DestinationPort == 1433\n| order by ReceivedBytes desc\n| take 5\n| project Timestamp, SourceIP, DestinationIP, ReceivedBytes, SentBytes",
           "explain_en": "`680,200,000` bytes (~649 MB) were pulled from `SRV-ECOM-DB01` via the jump host.",
@@ -527,7 +838,9 @@
           "question_ar": "لما تجمع `SentBytes` بـ `DestinationIP` في `FirewallLogs`، إيه الـ IP اللي استقبل **455,200,000 بايت** عبر **12 دفعة منفصلة** (أكتر من الـ Backup الشرعي 220 ميجا)؟",
           "hint_en": "Use `FirewallLogs | summarize Flows = count(), TotalSent = sum(SentBytes) by DestinationIP, DestinationPort, PolicyName | order by TotalSent desc`.",
           "hint_ar": "استخدم `summarize Flows = count(), TotalSent = sum(SentBytes) by DestinationIP, DestinationPort`.",
-          "answers": ["203.0.113.215"],
+          "answers": [
+            "203.0.113.215"
+          ],
           "placeholder": "203.0.113.x",
           "solutionQuery": "FirewallLogs\n| summarize Flows = count(), TotalSent = sum(SentBytes) by SourceIP, DestinationIP, DestinationPort, PolicyName\n| order by TotalSent desc\n| take 5",
           "explain_en": "A naive `order by SentBytes desc` puts the legitimate 220 MB backup (`198.51.100.250`) first! Only aggregating `sum(SentBytes)` exposes the 12-chunk 455.2 MB exfiltration to `203.0.113.215:8443`.",
@@ -541,7 +854,9 @@
           "question_ar": "في `DnsLogs`، إيه الدومين المشبوه اللي استقبل **18 استعلام `TXT` طويل** من `SRV-ECOM-WEB01`؟",
           "hint_en": "Filter `DnsLogs` where `QueryType == \"TXT\"`.",
           "hint_ar": "فلتر `DnsLogs` حيث `QueryType == \"TXT\"`.",
-          "answers": ["exf-dns.example.invalid"],
+          "answers": [
+            "exf-dns.example.invalid"
+          ],
           "placeholder": "domain.example.invalid",
           "solutionQuery": "DnsLogs\n| where QueryType == \"TXT\"\n| project Timestamp, DeviceName, QueryName, QueryType, ResolvedIP\n| take 5",
           "explain_en": "18 hex-encoded 48-character subdomain `TXT` queries hit `exf-dns.example.invalid` resolving to `203.0.113.215` — textbook DNS tunneling/exfiltration.",
@@ -555,7 +870,9 @@
           "question_ar": "أنهي Event Log اتمسح بـ `wevtutil.exe cl` الساعة `14:28:11Z`؟",
           "hint_en": "Query `DeviceProcessEvents` where `FileName =~ \"wevtutil.exe\"`.",
           "hint_ar": "ابحث في `DeviceProcessEvents` حيث `FileName =~ \"wevtutil.exe\"`.",
-          "answers": ["application"],
+          "answers": [
+            "application"
+          ],
           "placeholder": "Log name",
           "solutionQuery": "DeviceProcessEvents\n| where FileName =~ \"wevtutil.exe\"\n| project Timestamp, DeviceName, AccountName, ProcessCommandLine",
           "explain_en": "Clearing the `Application` log attempted to erase IIS and ASP.NET error artifacts.",
@@ -569,11 +886,144 @@
           "question_ar": "إيه أول 12 حرف من `SHA256` بتاع `metrics_agent.exe`؟",
           "hint_en": "Query `DeviceFileEvents` where `FileName == \"metrics_agent.exe\"`.",
           "hint_ar": "ابحث في `DeviceFileEvents` حيث `FileName == \"metrics_agent.exe\"`.",
-          "answers": ["f31657f70168", "f31657f70168dcb85d6ab96a9a8517f144832c8ed5b68a24ae44bc53f8b6c01f"],
+          "answers": [
+            "f31657f70168",
+            "f31657f70168dcb85d6ab96a9a8517f144832c8ed5b68a24ae44bc53f8b6c01f"
+          ],
           "placeholder": "12-char hash prefix",
           "solutionQuery": "DeviceFileEvents\n| where FileName == \"metrics_agent.exe\"\n| project Timestamp, DeviceName, FileName, FolderPath, SHA256",
           "explain_en": "Hash prefix `f31657f70168` completes the IOC bundle alongside `203.0.113.210`, `203.0.113.219`, `203.0.113.215`, `telemetry-sync.example.invalid`, and `exf-dns.example.invalid`.",
           "explain_ar": "الهاش `f31657f70168` بيكمّل قائمة الـ IOCs مع الـ 3 IPs والدومينين للحظر والـ Fleet Hunt."
+        },
+        {
+          "id": "web-15",
+          "tactic": "command-and-control",
+          "title": "Spot the tunneled staging domain in ProxyLogs",
+          "question_en": "In `ProxyLogs`, which `DestinationHost` received `TCP_TUNNELED` staging requests from `SRV-ECOM-WEB01` (`10.30.10.15`)?",
+          "question_ar": "في `ProxyLogs`، إيه الـ `DestinationHost` اللي استقبل طلبات `TCP_TUNNELED` من `SRV-ECOM-WEB01` (`10.30.10.15`)؟",
+          "hint_en": "Filter `ProxyLogs` where `Action == \"TCP_TUNNELED\"`.",
+          "hint_ar": "فلتر `ProxyLogs` حيث `Action == \"TCP_TUNNELED\"`.",
+          "answers": [
+            "telemetry-sync.example.invalid"
+          ],
+          "placeholder": "domain.example.invalid",
+          "solutionQuery": "ProxyLogs\n| where Action == \"TCP_TUNNELED\"\n| project Timestamp, SourceHost, ClientIP, DestinationHost, UrlPath, UserAgent, ReceivedBytes",
+          "explain_en": "All 3 staging/beacon events bypassed normal HTTP inspection via `TCP_TUNNELED` to `telemetry-sync.example.invalid` (matching the decoded Base64 command!).",
+          "explain_ar": "الدومين `telemetry-sync.example.invalid` اتطابق مع الأمر المشفّر اللي فكّيناه في السؤال 4!"
+        },
+        {
+          "id": "web-16",
+          "tactic": "command-and-control",
+          "title": "Extract the malicious staging User-Agent",
+          "question_en": "What exact `UserAgent` string did `metrics_agent.exe` use across both `ProxyLogs` and `CloudStorageLogs`?",
+          "question_ar": "إيه الـ `UserAgent` بالظبط اللي استخدمته `metrics_agent.exe` في `ProxyLogs` و `CloudStorageLogs`؟",
+          "hint_en": "Check `UserAgent` on the `TCP_TUNNELED` rows in `ProxyLogs`.",
+          "hint_ar": "شوف `UserAgent` في صفوف `TCP_TUNNELED` في `ProxyLogs`.",
+          "answers": [
+            "syncagentfetcher/2.1"
+          ],
+          "placeholder": "Agent/x.y",
+          "solutionQuery": "ProxyLogs\n| where DestinationHost == \"telemetry-sync.example.invalid\"\n| project Timestamp, UrlPath, UserAgent, ReceivedBytes",
+          "explain_en": "`SyncAgentFetcher/2.1` is a high-signal hunting pivot linking proxy staging directly to cloud storage exfiltration.",
+          "explain_ar": "`SyncAgentFetcher/2.1` مؤشر ربط قوي جدًا بين التحميل عبر البروكسي والرفع على الـ Cloud Storage."
+        },
+        {
+          "id": "web-17",
+          "tactic": "collection",
+          "title": "Identify the database table dumped by svc_ecom_ops",
+          "question_en": "In `DatabaseAuditLogs`, which `ObjectName` returned over `100,000` rows to `svc_ecom_ops`?",
+          "question_ar": "في `DatabaseAuditLogs`، إيه اسم الجدول (`ObjectName`) اللي رجّع أكتر من `100,000` صف لحساب `svc_ecom_ops`؟",
+          "hint_en": "Filter `DatabaseAuditLogs` where `RowsReturned > 100000`.",
+          "hint_ar": "فلتر `DatabaseAuditLogs` حيث `RowsReturned > 100000`.",
+          "answers": [
+            "customer_orders_pii"
+          ],
+          "placeholder": "table_name",
+          "solutionQuery": "DatabaseAuditLogs\n| where RowsReturned > 1000\n| project Timestamp, AccountName, ClientHost, SourceIP, ActionType, ObjectName, RowsReturned, DurationMs",
+          "explain_en": "`customer_orders_pii` returned `482,910` rows in a single `14.8s` query from `SRV-JUMP-02` — confirming PII data impact!",
+          "explain_ar": "جدول `customer_orders_pii` اتسحب منه `482,910` صف مرة واحدة — تسريب بيانات عملاء مؤكد."
+        },
+        {
+          "id": "web-18",
+          "tactic": "credential-access",
+          "title": "Count failed SQL logins from the jump host",
+          "question_en": "How many failed SQL logins (`Status == \"Failed\"`) happened on `SRV-ECOM-DB01` before `svc_ecom_ops` succeeded?",
+          "question_ar": "كام محاولة دخول SQL فاشلة (`Status == \"Failed\"`) حصلت على `SRV-ECOM-DB01` قبل ما `svc_ecom_ops` ينجح؟",
+          "hint_en": "Use `DatabaseAuditLogs | where Status == \"Failed\" | summarize Fails = count()`.",
+          "hint_ar": "اعمل `summarize Fails = count()` حيث `Status == \"Failed\"` في `DatabaseAuditLogs`.",
+          "answers": [
+            "7"
+          ],
+          "placeholder": "number",
+          "solutionQuery": "DatabaseAuditLogs\n| where Status == \"Failed\"\n| summarize Fails = count(), Accounts = make_set(AccountName) by ClientHost, SourceIP",
+          "explain_en": "7 failed SQL logins across `sa`, `db_admin`, `sql_backup`, and `svc_ecom_ops` preceded the successful `svc_ecom_ops` session at 14:17:42Z.",
+          "explain_ar": "7 محاولات فاشلة على حسابات إدارية من `SRV-JUMP-02` قبل نجاح الدخول الساعة 14:17:42Z."
+        },
+        {
+          "id": "web-19",
+          "tactic": "exfiltration",
+          "title": "Find the exfiltrated archive object in CloudStorageLogs",
+          "question_en": "Ignoring `devops.ci`'s legitimate backups, what `ObjectKey` was uploaded (`PutObject`) from `10.30.10.15` to `ext-drop-staging`?",
+          "question_ar": "بعيداً عن باكب `devops.ci` الشرعي، إيه اسم `ObjectKey` اللي اترفع (`PutObject`) من `10.30.10.15` لـ `ext-drop-staging`؟",
+          "hint_en": "Filter `CloudStorageLogs` where `Operation == \"PutObject\"` and `AccountName != \"devops.ci\"`.",
+          "hint_ar": "فلتر `CloudStorageLogs` حيث `Operation == \"PutObject\"` واستبعد `devops.ci`.",
+          "answers": [
+            "sync/q4_orders_bundle_enc.7z",
+            "q4_orders_bundle_enc.7z"
+          ],
+          "placeholder": "path/file.7z",
+          "solutionQuery": "CloudStorageLogs\n| where Operation == \"PutObject\" and AccountName != \"devops.ci\"\n| project Timestamp, BucketName, ObjectKey, AccountName, SourceIP, BytesTransferred, UserAgent",
+          "explain_en": "`sync/q4_orders_bundle_enc.7z` (`455,200,000` bytes!) matches the exact chunked egress volume seen in `FirewallLogs` (`web-11`).",
+          "explain_ar": "نفس الحجم بالبايت (`455,200,000`) اللي طلع من `FirewallLogs` اترفع كـ `sync/q4_orders_bundle_enc.7z`."
+        },
+        {
+          "id": "web-20",
+          "tactic": "discovery",
+          "title": "Identify the S3 bucket enumerated by 203.0.113.219",
+          "question_en": "In `CloudStorageLogs`, which `BucketName` returned `403` `AccessDenied` to `anonymous` `ListBucket` probes from `203.0.113.219`?",
+          "question_ar": "في `CloudStorageLogs`، أنهي `BucketName` رجّع `403 AccessDenied` لمحاولات `ListBucket` من `203.0.113.219`؟",
+          "hint_en": "Filter `CloudStorageLogs` where `HttpStatus == 403`.",
+          "hint_ar": "فلتر `CloudStorageLogs` حيث `HttpStatus == 403`.",
+          "answers": [
+            "ecom-finance-exports"
+          ],
+          "placeholder": "bucket-name",
+          "solutionQuery": "CloudStorageLogs\n| where HttpStatus == 403\n| summarize Attempts = count() by BucketName, SourceIP, Operation, ErrorCode",
+          "explain_en": "Before exfiltrating to their own staging bucket, `203.0.113.219` probed `ecom-finance-exports` 6 times anonymously.",
+          "explain_ar": "المهاجم حاول يستعرض `ecom-finance-exports` 6 مرات قبل ما يرفع البيانات على الباكت الخارجي."
+        },
+        {
+          "id": "web-21",
+          "tactic": "initial-access",
+          "title": "Pivot across IP rotation using User-Agent",
+          "question_en": "Which Firefox version string (`Firefox/XXX.0`) links BOTH attacker IPs `203.0.113.210` and `203.0.113.219` in `WebServerLogs`?",
+          "question_ar": "إيه إصدار فايرفوكس (`Firefox/XXX.0`) المشترك اللي ربط بين الـ IPين المبدّلين `203.0.113.210` و `203.0.113.219` في `WebServerLogs`؟",
+          "hint_en": "Filter `WebServerLogs` where `ClientIP in (\"203.0.113.210\", \"203.0.113.219\")` and compare `UserAgent`.",
+          "hint_ar": "فلتر `WebServerLogs` على الـ IPين وقارن عمود `UserAgent`.",
+          "answers": [
+            "firefox/130.0",
+            "130.0"
+          ],
+          "placeholder": "Firefox/XXX.0",
+          "solutionQuery": "WebServerLogs\n| where ClientIP in (\"203.0.113.210\", \"203.0.113.219\")\n| project Timestamp, ClientIP, Method, UriPath, StatusCode, UserAgent",
+          "explain_en": "Both IPs used `Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/130.0` — proving the same operator rotated source IPs.",
+          "explain_ar": "الاتنين استخدموا نفس الـ User-Agent `Firefox/130.0` على Linux — دليل إن نفس المهاجم غيّر الـ IP."
+        },
+        {
+          "id": "web-22",
+          "tactic": "discovery",
+          "title": "Separate noisy 404 scanner traffic from real exploit",
+          "question_en": "Which single `ClientIP` generated the highest number of HTTP `404` responses in `WebServerLogs` (scanner decoy noise)?",
+          "question_ar": "إيه الـ `ClientIP` الواحد اللي عمل أكبر عدد من ردود HTTP `404` في `WebServerLogs` (نويز سكنر للتمويه)؟",
+          "hint_en": "Use `WebServerLogs | where StatusCode == 404 | summarize Hits = count() by ClientIP | order by Hits desc | take 5`.",
+          "hint_ar": "استخدم `summarize Hits = count() by ClientIP | order by Hits desc` بعد فلتر `StatusCode == 404`.",
+          "answers": [
+            "198.51.100.144"
+          ],
+          "placeholder": "198.51.100.x",
+          "solutionQuery": "WebServerLogs\n| where StatusCode == 404\n| summarize Hits = count() by ClientIP\n| order by Hits desc\n| take 5",
+          "explain_en": "`198.51.100.144` generated 68+ HTTP 404 hits — pure background scanning noise, NOT the CVE exploit operator (`203.0.113.210`).",
+          "explain_ar": "`198.51.100.144` عمل أكتر من 68 طلب 404 (سكنر عشوائي)، مختلف تمامًا عن المهاجم الحقيقي."
         }
       ]
     }

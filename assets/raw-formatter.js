@@ -81,6 +81,24 @@
     RegStringValue: ["Registry data (Falcon)", "بيانات الريجستري"],
     TaskName: ["Scheduled task name", "اسم المهمة المجدولة"],
     TaskExecCommand: ["Scheduled task command", "الأمر المنفّذ في المهمة"],
+    SenderFromAddress: ["Email sender address", "عنوان مُرسِل الإيميل"],
+    RecipientEmailAddress: ["Email recipient address", "عنوان مستقبِل الإيميل"],
+    AuthenticationDetails: ["SPF / DKIM / DMARC result summary", "نتيجة فحص SPF و DKIM و DMARC"],
+    DeliveryAction: ["Email delivery action (Delivered/Blocked)", "قرار تسليم الإيميل"],
+    NetworkMessageId: ["Unique email message ID", "معرّف رسالة الإيميل الفريد"],
+    ServiceDisplayName: ["Installed Windows service name", "اسم خدمة ويندوز المثبتة"],
+    ServiceImagePath: ["Executable path of Windows service", "مسار تشغيل الخدمة"],
+    DetectName: ["CrowdStrike detection rule name", "اسم تنبيه CrowdStrike"],
+    PatternDispositionDescription: ["Whether Falcon blocked or detected-only", "هل Falcon منع العملية أم رصدها فقط"],
+    SeverityName: ["Detection severity level", "درجة خطورة التنبيه"],
+    DatabaseName: ["Target SQL database name", "اسم قاعدة البيانات"],
+    ObjectName: ["SQL table or database object accessed", "اسم الجدول أو الكائن في قاعدة البيانات"],
+    RowsReturned: ["Number of rows returned by SQL query", "عدد الصفوف الراجعة من استعلام SQL"],
+    DurationMs: ["Query duration in milliseconds", "مدة تنفيذ الاستعلام بالمللي ثانية"],
+    BucketName: ["Cloud object storage bucket name", "اسم الـ Bucket في التخزين السحابي"],
+    ObjectKey: ["Cloud storage file/object path", "مسار الملف داخل الـ Bucket"],
+    BytesTransferred: ["Bytes uploaded or downloaded", "حجم البيانات المنقولة بالبايت"],
+    ErrorCode: ["Storage/API error code (e.g. AccessDenied)", "كود الخطأ (مثل AccessDenied)"],
   };
 
   function xmlEsc(v) {
@@ -157,7 +175,7 @@
     }
 
     // 5. Auth / Logon -> Windows Security Event XML (4624 / 4625)
-    if (tbl === "AuthLogs" || tbl === "UserLogon" || tbl === "UserLogonFailed") {
+    if (tbl === "AuthLogs" || tbl === "DeviceLogonEvents" || tbl === "UserLogon" || tbl === "UserLogonFailed") {
       const failed = tbl === "UserLogonFailed" || /fail/i.test(String(ev.Result || ""));
       const eid = failed ? "4625" : "4624";
       const host = ev.DeviceName || ev.ComputerName || "WIN-HOST";
@@ -184,7 +202,41 @@
       return { format: `WinEvent XML (${eid})`, raw: xml };
     }
 
-    // 6. Process creation -> WinEvent XML 4688 (MDE) or Falcon KV
+    // 6. Email -> .eml header block
+    if (tbl === "EmailEvents") {
+      const lines = [
+        `From: ${ev.SenderFromAddress || ""}`,
+        `To: ${ev.RecipientEmailAddress || ""}`,
+        `Date: ${ts}`,
+        `Subject: ${ev.Subject || ""}`,
+        `Message-ID: <${ev.NetworkMessageId || "msg"}>`,
+        `Authentication-Results: ${ev.AuthenticationDetails || "none"}`,
+        `X-Sender-IP: ${ev.SenderIPv4 || ""}`,
+        `X-Delivery-Action: ${ev.DeliveryAction || ""} (${ev.DeliveryLocation || ""})`,
+      ];
+      return { format: "Email Header (.eml)", raw: lines.join("\n") };
+    }
+
+    // 7. Proxy -> BlueCoat / Symantec ELFF line
+    if (tbl === "ProxyLogs") {
+      const d = splitDateTime(ts);
+      const line = `${d.date} ${d.time} 18 ${ev.ClientIP || "-"} ${ev.StatusCode || 200} ${ev.Action || "TCP_ACCELERATED"} ${ev.ReceivedBytes || 0} ${ev.SentBytes || 0} ${ev.Method || "GET"} "https" ${ev.DestinationHost || "-"} ${ev.DestinationPort || 443} ${ev.UrlPath || "/"} - "${ev.UserAgent || "-"}" "${ev.Category || "-"}" ${ev.DestinationIP || "-"}`;
+      return { format: "BlueCoat ProxySG (ELFF)", raw: line };
+    }
+
+    // 8. Database Audit -> Oracle/SQL Audit syslog line
+    if (tbl === "DatabaseAuditLogs") {
+      const line = `<134>1 ${ts} ${ev.DeviceName || "db-srv"} DatabaseAudit 4412 - - db=${kvVal(ev.DatabaseName || "")} schema=${kvVal(ev.SchemaName || "")} user=${kvVal(ev.AccountName || "")} srcip=${ev.SourceIP || ""} client=${kvVal(ev.ClientHost || "")} action=${ev.ActionType || ""} object=${kvVal(ev.ObjectName || "")} rows=${ev.RowsReturned ?? 0} status=${ev.Status || ""} dur_ms=${ev.DurationMs ?? 0}`;
+      return { format: "DB Audit (Syslog)", raw: line };
+    }
+
+    // 9. Cloud Storage -> AWS S3 Server Access Log line
+    if (tbl === "CloudStorageLogs") {
+      const line = `demoowner0123456789abcdef ${ev.BucketName || "-"} [${apacheDate(ts)}] ${ev.SourceIP || "-"} ${ev.AccountName || "-"} REQ${String(ev.EventId || "0").replace(/[^a-z0-9]/gi, "").slice(0, 8)} ${ev.Operation || "GetObject"} ${ev.ObjectKey || "-"} "${ev.Operation || "GET"} /${ev.BucketName || ""}/${String(ev.ObjectKey || "").replace(/^\/+/, "")} HTTP/1.1" ${ev.HttpStatus || 200} ${ev.ErrorCode || "-"} ${ev.BytesTransferred || 0} ${ev.BytesTransferred || 0} 18 12 "-" "${ev.UserAgent || "-"}"`;
+      return { format: "AWS S3 Access Log", raw: line };
+    }
+
+    // 10. Process creation -> WinEvent XML 4688 (MDE) or Falcon KV
     if (tbl === "DeviceProcessEvents") {
       const xml = [
         `<Event xmlns="http://schemas.microsoft.com/win/2004/08/events/event">`,
