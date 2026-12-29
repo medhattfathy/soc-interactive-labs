@@ -1,8 +1,8 @@
 # دليل اللاب التاني (بالعربي) — CrowdStrike Falcon (Event Search)
 
 ## اسم السيناريو: **Operation Iron Vault**
-- **حجم الداتا:** `2,109` لوج خام من Falcon عبر 16 جهاز (منها سيرفرات ويب وتطبيقات و DC و SQL و Jump Box و Scanner!).
-- **أنواع الأحداث المتاحة:** `ProcessRollup2` · `NetworkConnectIP4` · `DnsRequest` · `FileWritten` · `ScheduledTaskRegistered` · `RegGenericValueUpdate` · `LsassHandleOpen` · `UserLogonFailed` · `UserLogon`
+- **حجم الداتا:** `3,145` لوج خام من Falcon عبر 16 جهاز (منها سيرفرات ويب وتطبيقات و DC و SQL و Jump Box و Scanner!).
+- **أنواع الأحداث المتاحة (11 نوع):** `ProcessRollup2` · `NetworkConnectIP4` · `DnsRequest` · `FileWritten` · `ScheduledTaskRegistered` · `RegGenericValueUpdate` · `LsassHandleOpen` · `UserLogonFailed` · `UserLogon` · **`ServiceInstalled`** · **`DetectionSummaryEvent`**
 
 ---
 
@@ -17,11 +17,13 @@
    `svc_check.exe` شغّلت `whoami`, `nltest`, `net`, `dsquery`.
 5. **`11:16:08Z` — LSASS Credential Access:**  
    وسط ضوضاء `CSFalconService.exe` و `MsMpEng.exe` و `svchost.exe` الطبيعية، **`svc_check.exe`** فتحت handle على `lsass.exe` بأمر `comsvcs.dll MiniDump`!
-6. **`11:18:30Z` — Lateral Movement:**  
-   `sc.exe` عملت خدمة عن بُعد باسم `IronSync` على السيرفر الداخلي **`SRV-APP-04`** عبر `ADMIN$`.
-7. **`11:13Z–11:36Z` — C2 Beaconing:**  
+6. **`11:18:30Z` & `11:19:44Z` — Lateral Movement & Service Persistence (`ServiceInstalled`):**  
+   `sc.exe` عملت خدمة عن بُعد باسم **`IronSync`** على السيرفر الداخلي **`SRV-APP-04`** عبر `ADMIN$` (`UserName != "SYSTEM"`).
+7. **`11:16:09Z` & `11:22:12Z` — Detection Alerts (`DetectionSummaryEvent`):**  
+   تنبيه `Critical` لـ `svc_check.exe` (LSASS read) وتنبيه `High` لـ `wevtutil.exe` — الاتنين **`Detect-Only`** (يعني Falcon ما عملش Kill/Block ومحتاجين Containment يدوي!).
+8. **`11:13Z–11:36Z` — C2 Beaconing:**  
    **24 اتصال دوري** كل ~60 ثانية من `SRV-WEB-02` لـ **`203.0.113.55:8443`**.
-8. **`11:22:11Z` — Defense Evasion:**  
+9. **`11:22:11Z` — Defense Evasion:**  
    تنفيذ `wevtutil.exe cl Security` على **`SRV-APP-04`** لمسح آثار التحرك الجانبي.
 
 ---
@@ -52,4 +54,14 @@ event_simpleName=NetworkConnectIP4
 | stats count as ConnCount values(ContextBaseFileName) as Procs by ComputerName, RemoteAddressIP4, RemotePort, HostCount
 | where ConnCount >= 15
 | sort - ConnCount
+
+// 5) كشف الخدمات غير النظامية الجديدة (ServiceInstalled)
+event_simpleName=ServiceInstalled
+| where UserName!="SYSTEM"
+| table _time, ComputerName, UserName, ServiceDisplayName, ServiceImagePath
+
+// 6) مراجعة التنبيهات الحرجة (DetectionSummaryEvent)
+event_simpleName=DetectionSummaryEvent
+| where SeverityName IN ("High", "Critical")
+| table _time, ComputerName, SeverityName, DetectName, FileName, PatternDispositionDescription
 ```
