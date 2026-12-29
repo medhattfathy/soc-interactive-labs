@@ -22,7 +22,7 @@ python -m http.server 8080
 # Open http://localhost:8080
 ```
 
-## Guides (Arabic)
-- [`GUIDE_MDE_AR.md`](GUIDE_MDE_AR.md) — Full walkthrough of Lab 1 (*Operation Silent Click*)
-- [`GUIDE_FALCON_AR.md`](GUIDE_FALCON_AR.md) — Full walkthrough of Lab 2 (*Operation Iron Vault*)
-- [`GUIDE_WEB_HARD_AR.md`](GUIDE_WEB_HARD_AR.md) — Full walkthrough of Lab 3 (*Operation Glass Shell — Hard*)
+## Walkthrough Guides
+- [`GUIDE_MDE.md`](GUIDE_MDE.md) — Full walkthrough of Lab 1 (*Operation Silent Click*)
+- [`GUIDE_FALCON.md`](GUIDE_FALCON.md) — Full walkthrough of Lab 2 (*Operation Iron Vault*)
+- [`GUIDE_WEB_HARD.md`](GUIDE_WEB_HARD.md) — Full walkthrough of Lab 3 (*Operation Glass Shell — Hard*)
